@@ -1,69 +1,18 @@
-{-|
-Module      : Bot.MathExpr
-Description : Implements a Discord bot command to evaluate basic arithmetic expressions
-              including bitwise, modulo, and power operations.
-              Example: "calc 1 + 2 * (3 + 4)" => 15
-              Supports: + - * / % ** ^ | & ! !& !|
--}
-
+-- The `solve` command, also triggered by a bare polynomial.
+-- `polinoeAction` finds every root with Aberth iteration. Parsing and the reply
+-- text live in Bot.Polynomial.
 {-# LANGUAGE OverloadedStrings #-}
 {-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 {-# OPTIONS_GHC -Wno-type-defaults #-}
 module Bot.PolinomeAction (polinoeAction) where
 
 import Discord.Types
-import Control.Monad (void, unless)
-import qualified Data.Text as T
-import Data.Complex (Complex((:+)), cis, realPart, imagPart)
-import Numeric (showFFloat)
+import Control.Monad (unless)
+import Data.Complex (Complex((:+)), cis)
+import Data.Maybe (isJust)
 import Bot.Types
 import Bot.Util (sendMessageSafe)
-
--- | Parse polynomial expression into coefficients list (without "solve" prefix)
-parsePolynomialAuto :: T.Text -> Maybe [Double]
-parsePolynomialAuto txt =
-  let cleaned = T.replace "-" "+-"
-              . T.replace "\n" ""
-              . T.replace "\r" ""
-              . T.replace "\t" ""
-              . T.filter (/= ' ')
-              . T.toLower $ txt
-      terms = map T.unpack . filter (not . T.null) $ T.splitOn "+" cleaned
-      coeffList = map parseTerm terms
-  in if Nothing `elem` coeffList
-       then Nothing
-       else Just (collapseCoeffs (map (\(Just (c, p)) -> (c, p)) coeffList))
-
--- | Parse each term like "2x^3", "-x", "5" into (coefficient, power)
-parseTerm :: String -> Maybe (Double, Int)
-parseTerm term
-  | 'x' `elem` term = case span (/= 'x') term of
-      ("", xs)      -> Just (1, extractPower xs)
-      ("-", xs)     -> Just (-1, extractPower xs)
-      (c, xs)       -> do coeff <- readMaybe c
-                          return (coeff, extractPower xs)
-  | otherwise = do num <- readMaybe term
-                   return (num, 0)
-
-extractPower :: String -> Int
-extractPower str = case str of
-  "x"       -> 1
-  "x^"      -> 1
-  ('x':'^':p) -> case reads p of
-                  [(n, "")] -> n
-                  _         -> 1
-  _         -> 1
-
--- | Collapse a list of (coefficient, power) into a full coefficient list
-collapseCoeffs :: [(Double, Int)] -> [Double]
-collapseCoeffs terms =
-  let deg = maximum (map snd terms)
-      getCoeff p = sum [c | (c, p') <- terms, p' == p]
-  in [getCoeff p | p <- [deg, deg-1..0]]
-
--- | Fallback readMaybe implementation
-readMaybe :: Read a => String -> Maybe a
-readMaybe s = case reads s of [(x, "")] -> Just x; _ -> Nothing
+import Bot.Polynomial (parsePolynomial, coefficients, report)
 
 -- Polynomial evaluation
 evalPoly :: [Double] -> Complex Double -> Complex Double
@@ -94,84 +43,22 @@ iterateAberth coeffs guesses n =
       newGuesses = zipWith update [0..] guesses
   in iterateAberth coeffs newGuesses (n - 1)
 
--- Format complex root nicely
-formatRoot :: Complex Double -> T.Text
-formatRoot z =
-  let re = realPart z
-      im = imagPart z
-      formatNum x =
-        let rounded = fromInteger (round x)
-        in if abs (x - fromIntegral rounded) < 1e-8
-              then T.pack (show rounded)
-              else T.pack (showFFloat (Just 4) x "")
-  in if abs im < 1e-8
-       then "r = " <> formatNum re
-       else "r = " <> formatNum re <> " + " <> formatNum im <> "j"
-
--- Convert to factorized form
-formatFactorized :: [Complex Double] -> T.Text
-formatFactorized roots =
-  T.concat $ map (\z -> "(x - (" <> formatRoot z <> "))") roots
-
--- Human-readable polynomial display
-displayPoly :: [Double] -> T.Text
-displayPoly coeffs =
-  let deg = length coeffs - 1
-      term c p
-        | abs c < 1e-8 = ""
-        | otherwise =
-            let sign = if c >= 0 then " + " else " - "
-                coeffText =
-                  let absC = abs c
-                      rounded = fromInteger (round absC)
-                  in if abs (absC - fromIntegral rounded) < 1e-8
-                        then T.pack (show rounded)
-                        else T.pack $ showFFloat (Just 4) absC ""
-                power = case p of
-                          0 -> ""
-                          1 -> "x"
-                          _ -> "x^" <> T.pack (show p)
-            in sign <> coeffText <> power
-      terms = zipWith term coeffs [deg, deg-1 .. 0]
-  in T.strip $ T.concat terms
-
--- Final solver interface
-aberthSolve :: [Double] -> [T.Text]
+aberthSolve :: [Double] -> [Complex Double]
 aberthSolve coeffs =
-  let degree = length coeffs - 1
-      guesses = initialGuesses degree
-      roots = iterateAberth coeffs guesses 50
-  in  [ "Polynomial: " <> displayPoly coeffs
-      , ""
-      , "Roots:" ] ++
-      map formatRoot roots ++
-      [ ""
-      , "Factorized form:"
-      , formatFactorized roots
-      ]
+  iterateAberth coeffs (initialGuesses (length coeffs - 1)) 50
 
--- Discord command handler
+-- Discord command handler. Matching only parses, the expansion to a dense list
+-- happens in the run step where the time and memory limits apply.
 polinoeAction :: BotAction GlobalState
 polinoeAction = BotAction
   { botActionName = "PolinomeAction"
-  , matchMsg = onText (\_ msg ->
-      let content = T.strip msg
-          canParse = case parsePolynomialAuto content of
-                      Just coeffs -> length coeffs > 1 && any (/= 0) (init coeffs)
-                      Nothing -> False
-      in canParse)
+  , matchMsg = onText (\_ msg -> isJust (parsePolynomial msg))
   , runAction = \event _ -> case event of
-      MessageCreate msg -> unless (userIsBot (messageAuthor msg)) $ do
-        let content = T.strip (messageContent msg)
-        case parsePolynomialAuto content of
+      MessageCreate msg -> unless (userIsBot (messageAuthor msg)) $
+        case coefficients <$> parsePolynomial (messageContent msg) of
           Nothing -> return ()
-          Just coeffs -> 
-            if length coeffs > 1 && any (/= 0) (init coeffs)
-              then do
-                let outputLines = aberthSolve coeffs
-                void $ sendMessageSafe "PolinomeAction" (messageChannelId msg)
-                       (T.intercalate "\n" outputLines)
-              else return ()
+          Just coeffs -> sendMessageSafe "PolinomeAction" (messageChannelId msg)
+                           (report coeffs (aberthSolve coeffs))
       _ -> return ()
   , actionMemBudget = Nothing
   }

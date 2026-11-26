@@ -1,15 +1,18 @@
 -- Polynomials in x as typed in a chat message.
 -- `parsePolynomial` reads the text into a sparse map from power to coefficient,
 -- cheap enough to run on every message, and `coefficients` expands it into the
--- dense list, highest power first, that the solvers consume.
+-- dense list, highest power first, that the solvers consume. `report` renders
+-- the reply from those coefficients and their roots.
 {-# LANGUAGE OverloadedStrings #-}
-module Bot.Polynomial (Polynomial, parsePolynomial, coefficients) where
+module Bot.Polynomial (Polynomial, parsePolynomial, coefficients, report) where
 
 import Data.Char (isDigit, isSpace)
+import Data.Complex (Complex((:+)))
 import Data.Functor (($>))
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as T
+import Numeric (showFFloat)
 import Text.ParserCombinators.ReadP
 
 type Polynomial = Map.Map Integer Double
@@ -69,3 +72,57 @@ number = do
 
 digits :: ReadP String
 digits = munch1 isDigit
+
+-- Both lists the reply needs: coefficients highest power first, then the roots.
+report :: [Double] -> [Complex Double] -> T.Text
+report coeffs roots = T.intercalate "\n" $
+  ["Polynomial: " <> showPolynomial coeffs, "", "Roots:"]
+    ++ map (("r = " <>) . showRoot) roots
+    ++ ["", "Factorized form:", lead <> T.concat (map showFactor roots)]
+  where
+    lead = case take 1 coeffs of
+      [1] -> ""
+      [-1] -> "-"
+      cs -> T.concat (map showCoefficient cs)
+
+showPolynomial :: [Double] -> T.Text
+showPolynomial coeffs = T.concat (zipWith signed [0 :: Int ..] terms)
+  where
+    terms = [(c, k) | (c, k) <- zip coeffs powers, c /= 0]
+    powers = [length coeffs - 1, length coeffs - 2 ..]
+    signed i (c, k) = sign' i (c < 0) <> magnitude' (abs c) k <> power' k
+    sign' 0 negative = if negative then "-" else ""
+    sign' _ negative = if negative then " - " else " + "
+    magnitude' c k = if c == 1 && k > 0 then "" else showCoefficient c
+    power' 0 = ""
+    power' 1 = "x"
+    power' k = "x^" <> T.pack (show k)
+
+-- Exact, so that a tiny coefficient is never displayed as zero.
+showCoefficient :: Double -> T.Text
+showCoefficient c
+  | c == fromInteger whole = T.pack (show whole)
+  | otherwise = T.pack (show c)
+  where whole = round c
+
+showRoot :: Complex Double -> T.Text
+showRoot (re :+ im)
+  | abs im < 1e-8 = showPart re
+  | otherwise = showPart re <> (if im < 0 then " - " else " + ")
+      <> showPart (abs im) <> "j"
+
+showPart :: Double -> T.Text
+showPart v
+  | abs (v - fromInteger whole) < 1e-8 = T.pack (show whole)
+  | fixed == "-0.0000" = "0.0000"
+  | otherwise = T.pack fixed
+  where
+    whole = round v
+    fixed = showFFloat (Just 4) v ""
+
+showFactor :: Complex Double -> T.Text
+showFactor z@(re :+ im)
+  | abs im >= 1e-8 = "(x - (" <> showRoot z <> "))"
+  | abs re < 1e-8 = "x"
+  | re < 0 = "(x + " <> showPart (abs re) <> ")"
+  | otherwise = "(x - " <> showPart re <> ")"
