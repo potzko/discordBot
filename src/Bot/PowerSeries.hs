@@ -52,8 +52,8 @@ within fraction cs z = magnitude (evaluate cs z) <= fraction * size
 -- With p(z + h) = c0 - c1 h + c2 h^2 + ... the paper gives the zero
 -- h = (c0 / c1) S, where t_k = c_k (c0 / c1)^(k-1) / c1. The series only
 -- converges for small t, so a step aims at p(z + h) = (1 - l) p(z) instead,
--- which replaces c0 by l c0, and halves l until |p| really drops or the move
--- vanishes. The count caps the halving when overflow turns every move into NaN.
+-- which replaces c0 by l c0, and halves l until |p| really drops, giving up
+-- after 60 tries.
 step :: [Complex Double] -> Complex Double -> Maybe (Complex Double)
 step cs z
   -- Nothing is left to gain below rounding error.
