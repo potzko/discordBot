@@ -16,7 +16,9 @@ src/
     ├── PingPong.hs                  -- pingAction / pongAction
     ├── Dice.hs                      -- "roll …"
     ├── MathExpr.hs                  -- "calc …"
-    ├── PolinomeAction.hs            -- "solve …"
+    ├── PolinomeAction.hs            -- "solve …" and "series …"
+    ├── Polynomial.hs                -- pure polynomial parser and reply text
+    ├── PowerSeries.hs               -- pure hyper-Catalan series root solver
     ├── FibAction.hs                 -- "fib N"
     ├── RebaseAction.hs              -- "rebase N from to"
     ├── Collatz.hs                   -- "collatz N"

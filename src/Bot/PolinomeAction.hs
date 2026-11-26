@@ -1,18 +1,21 @@
--- The `solve` command, also triggered by a bare polynomial.
--- `polinoeAction` finds every root with Aberth iteration. Parsing and the reply
--- text live in Bot.Polynomial.
+-- The `solve` and `series` commands. `polinoeAction` answers `solve` or a bare
+-- polynomial with Aberth iteration, `seriesAction` answers `series` with the
+-- power series solver. Parsing and the reply text live in Bot.Polynomial.
 {-# LANGUAGE OverloadedStrings #-}
 {-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 {-# OPTIONS_GHC -Wno-type-defaults #-}
-module Bot.PolinomeAction (polinoeAction) where
+module Bot.PolinomeAction (polinoeAction, seriesAction) where
 
 import Discord.Types
 import Control.Monad (unless)
 import Data.Complex (Complex((:+)), cis)
 import Data.Maybe (isJust)
+import qualified Data.Text as T
 import Bot.Types
 import Bot.Util (sendMessageSafe)
-import Bot.Polynomial (parsePolynomial, coefficients, report)
+import Bot.Polynomial
+  (Polynomial, parsePolynomial, parseSeries, coefficients, report)
+import Bot.PowerSeries (seriesRoots)
 
 -- Polynomial evaluation
 evalPoly :: [Double] -> Complex Double -> Complex Double
@@ -47,18 +50,28 @@ aberthSolve :: [Double] -> [Complex Double]
 aberthSolve coeffs =
   iterateAberth coeffs (initialGuesses (length coeffs - 1)) 50
 
--- Discord command handler. Matching only parses, the expansion to a dense list
--- happens in the run step where the time and memory limits apply.
-polinoeAction :: BotAction GlobalState
-polinoeAction = BotAction
-  { botActionName = "PolinomeAction"
-  , matchMsg = onText (\_ msg -> isJust (parsePolynomial msg))
+-- Matching only parses, the expansion to a dense list happens in the run step
+-- where the time and memory limits apply.
+solverAction
+  :: String
+  -> (T.Text -> Maybe Polynomial)
+  -> ([Double] -> [Complex Double])
+  -> BotAction GlobalState
+solverAction name parse solve = BotAction
+  { botActionName = name
+  , matchMsg = onText (\_ msg -> isJust (parse msg))
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) $
-        case coefficients <$> parsePolynomial (messageContent msg) of
+        case coefficients <$> parse (messageContent msg) of
           Nothing -> return ()
-          Just coeffs -> sendMessageSafe "PolinomeAction" (messageChannelId msg)
-                           (report coeffs (aberthSolve coeffs))
+          Just coeffs -> sendMessageSafe name (messageChannelId msg)
+                           (report coeffs (solve coeffs))
       _ -> return ()
   , actionMemBudget = Nothing
   }
+
+polinoeAction :: BotAction GlobalState
+polinoeAction = solverAction "PolinomeAction" parsePolynomial aberthSolve
+
+seriesAction :: BotAction GlobalState
+seriesAction = solverAction "SeriesAction" parseSeries seriesRoots

@@ -17,7 +17,8 @@ Responds to the following commands:
 - - rebase 12 10 2 -> 1100
 - - rebase 1100 2 10 -> 12
 - `calc <math expression>` → Evaluates and returns the result of the expression
-- `solve <polynomial>` → Parses and solves for roots.
+- `solve <polynomial>` → Parses and solves for roots with Aberth iteration. The word `solve` is optional.
+- `series <polynomial>` → The same, solved with the hyper-Catalan power series.
 - - Outputs:
 - - The cleaned-up polynomial
 - - Its roots (as complex numbers)

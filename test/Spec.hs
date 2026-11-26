@@ -9,7 +9,7 @@ import Data.List (delete, minimumBy)
 import Data.Ord (comparing)
 import qualified Data.Text as T
 import System.Exit (exitFailure)
-import Bot.Polynomial (parsePolynomial, coefficients, report)
+import Bot.Polynomial (parsePolynomial, parseSeries, coefficients, report)
 import Bot.PowerSeries (hyperCatalanSum, seriesRoots)
 
 check :: String -> Bool -> IO Bool
@@ -63,7 +63,7 @@ main = do
       ]
     ++ map ignores
       [ "", "+", "solve", "5", "x - x", "xd", "xylophone", "x^", "x^-1", "2^x"
-      , "x^1.5", "x +", "x -- 1", "Infinity x", "1e999x", "solve solve x" ]
+      , "x^1.5", "x +", "x -- 1", "Infinity x", "1e999x", "solve solve x", "series x" ]
   shown <- mapM reports
     [ ("leading factor", [2, 0, -8], [2, -2], "2x^2 - 8", "2(x - 2)(x + 2)")
     , ("negative lead", [-1, 0, 4], [2, -2], "-x^2 + 4", "-(x - 2)(x + 2)")
@@ -74,6 +74,9 @@ main = do
     ]
   listed <- check "root lines"
     ("r = -0.5000 - 0.8660j" `elem` T.lines (report [1, 1, 1] [(-0.5) :+ (-0.866)]))
+  command <- check "series command needs its prefix"
+    (fmap coefficients (parseSeries "Series x^2 - 1") == Just [1, 0, -1]
+      && parseSeries "x^2 - 1" == Nothing && parseSeries "series" == Nothing)
   catalan <- check "four faces of the Catalan series"
     (near 1.0e-12 (hyperCatalanSum 4 [0.1]) 1.1264)
   -- The cubic of section 8 in Wildberger and Rubine, three faces deep.
@@ -105,4 +108,4 @@ main = do
         [1, -36, 546, -4536, 22449, -67284, 118124, -109584, 40320],
         map fromIntegral [1 .. 8 :: Int])
     ]
-  unless (and (catalan : wallis : listed : solved ++ shown ++ results)) exitFailure
+  unless (and (command : catalan : wallis : listed : solved ++ shown ++ results)) exitFailure

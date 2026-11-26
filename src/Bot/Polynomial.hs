@@ -4,7 +4,8 @@
 -- dense list, highest power first, that the solvers consume. `report` renders
 -- the reply from those coefficients and their roots.
 {-# LANGUAGE OverloadedStrings #-}
-module Bot.Polynomial (Polynomial, parsePolynomial, coefficients, report) where
+module Bot.Polynomial
+  (Polynomial, parsePolynomial, parseSeries, coefficients, report) where
 
 import Data.Char (isDigit, isSpace)
 import Data.Complex (Complex((:+)))
@@ -29,6 +30,11 @@ parsePolynomial message =
     solvable p
       | any isInfinite p || all ((== 0) . fst) (Map.toList p) = Nothing
       | otherwise = Just p
+
+-- The `series` command, whose prefix is required.
+parseSeries :: T.Text -> Maybe Polynomial
+parseSeries message =
+  parsePolynomial =<< T.stripPrefix "series" (T.toLower (T.stripStart message))
 
 -- A huge power makes a huge list, so only call this under the action limits.
 coefficients :: Polynomial -> [Double]

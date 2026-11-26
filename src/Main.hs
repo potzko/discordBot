@@ -25,7 +25,7 @@ import Bot.PingPong (pingAction, pongAction)
 import Bot.Dice (diceAction)
 import Bot.MathExpr (calcAction)
 import Bot.FactorialDetector (factorialAction)
-import Bot.PolinomeAction (polinoeAction)
+import Bot.PolinomeAction (polinoeAction, seriesAction)
 import Bot.FibAction (fibAction)
 import Bot.RebaseAction (rebaseAction)
 import Bot.HelpAction (helpAction, mathHelpAction)
@@ -120,6 +120,7 @@ main = do
         , diceAction
         , calcAction
         , polinoeAction
+        , seriesAction
         , fibAction
         , rebaseAction
         , collatzAction
