@@ -1,13 +1,16 @@
--- Plain assertion tests for the polynomial parser and report.
+-- Plain assertion tests for the polynomial parser, report and series solver.
 -- `check` names each case and `main` fails if any case is false.
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 
 import Control.Monad (unless)
-import Data.Complex (Complex((:+)))
+import Data.Complex (Complex((:+)), cis, magnitude)
+import Data.List (delete, minimumBy)
+import Data.Ord (comparing)
 import qualified Data.Text as T
 import System.Exit (exitFailure)
 import Bot.Polynomial (parsePolynomial, coefficients, report)
+import Bot.PowerSeries (hyperCatalanSum, seriesRoots)
 
 check :: String -> Bool -> IO Bool
 check name ok = do
@@ -27,6 +30,24 @@ reports :: (String, [Double], [Complex Double], T.Text, T.Text) -> IO Bool
 reports (name, coeffs, roots, shown, factored) =
   let ls = T.lines (report coeffs roots)
   in check name (take 1 ls == ["Polynomial: " <> shown] && last ls == factored)
+
+near :: Double -> Complex Double -> Complex Double -> Bool
+near tolerance a b = magnitude (a - b) <= tolerance * max 1 (magnitude b)
+
+-- Pairs every expected root with a distinct found one.
+matches :: Double -> [Complex Double] -> [Complex Double] -> Bool
+matches _ [] found = null found
+matches _ _ [] = False
+matches tolerance (r : rest) found =
+  let closest = minimumBy (comparing (magnitude . subtract r)) found
+  in near tolerance closest r && matches tolerance rest (delete closest found)
+
+solves :: (String, Double, [Double], [Complex Double]) -> IO Bool
+solves (name, tolerance, coeffs, expected) =
+  check ("series " ++ name) (matches tolerance expected (seriesRoots coeffs))
+
+unity :: Int -> [Complex Double]
+unity n = [cis (2 * pi * fromIntegral k / fromIntegral n) | k <- [0 .. n - 1]]
 
 main :: IO ()
 main = do
@@ -53,4 +74,35 @@ main = do
     ]
   listed <- check "root lines"
     ("r = -0.5000 - 0.8660j" `elem` T.lines (report [1, 1, 1] [(-0.5) :+ (-0.866)]))
-  unless (and (listed : shown ++ results)) exitFailure
+  catalan <- check "four faces of the Catalan series"
+    (near 1.0e-12 (hyperCatalanSum 4 [0.1]) 1.1264)
+  -- The cubic of section 8 in Wildberger and Rubine, three faces deep.
+  wallis <- check "three faces of Wallis's cubic"
+    (near 1.0e-9 (0.1 * hyperCatalanSum 3 [-0.06, -0.001]) 0.0945345708)
+  solved <- mapM solves
+    [ ("linear", 1.0e-12, [2, -8], [4])
+    , ("real pair", 1.0e-12, [1, 0, -1], [1, -1])
+    , ("imaginary pair", 1.0e-12, [1, 0, 1], [0 :+ 1, 0 :+ (-1)])
+    , ("Wallis", 1.0e-12, [1, 0, -2, -5],
+        [ 2.0945514815423265
+        , (-1.0472757407711633) :+ 1.1359398890889282
+        , (-1.0472757407711633) :+ (-1.1359398890889282) ])
+    , ("zero roots", 1.0e-4, [1, 0, 0, 0], [0, 0, 0])
+    , ("double root", 1.0e-6, [1, -2, 1], [1, 1])
+    , ("quintuple root", 1.0e-2, [1, -5, 10, -10, 5, -1], replicate 5 1)
+    , ("large roots", 1.0e-12, [1, 0, -1.0e12], [1.0e6, -1.0e6])
+    , ("huge roots", 1.0e-12, [1, 0, -1.0e40], [1.0e20, -1.0e20])
+    , ("tiny pair", 1.0e-15, [1, 0, -1.0e-20], [1.0e-10, -1.0e-10])
+    , ("sixth roots of a million", 1.0e-9, [1, 0, 0, 0, 0, 0, -1.0e6],
+        map (10 *) (unity 6))
+    -- Flat around the origin, where a stray step stalls.
+    , ("fifty fifth roots of a million", 1.0e-9, 1 : replicate 54 0 ++ [-1.0e6],
+        map ((1.0e6 ** (1 / 55) :+ 0) *) (unity 55))
+    , ("small roots", 1.0e-6, [1, -3.0e-6, 2.0e-12], [1.0e-6, 2.0e-6])
+    , ("spread roots", 1.0e-9, [1, -1001, 1000], [1, 1000])
+    , ("degree twenty", 1.0e-9, 1 : replicate 19 0 ++ [-1], unity 20)
+    , ("one to eight", 1.0e-6,
+        [1, -36, 546, -4536, 22449, -67284, 118124, -109584, 40320],
+        map fromIntegral [1 .. 8 :: Int])
+    ]
+  unless (and (catalan : wallis : listed : solved ++ shown ++ results)) exitFailure

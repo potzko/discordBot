@@ -64,6 +64,7 @@ library
       Bot.PingPong
       Bot.PolinomeAction
       Bot.Polynomial
+      Bot.PowerSeries
       Bot.Primality
       Bot.RebaseAction
       Bot.Types
@@ -145,6 +146,7 @@ executable discordBot-exe
       Bot.PingPong
       Bot.PolinomeAction
       Bot.Polynomial
+      Bot.PowerSeries
       Bot.Primality
       Bot.RebaseAction
       Bot.Types
