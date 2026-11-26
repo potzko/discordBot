@@ -154,12 +154,12 @@ aberthSolve coeffs =
 polinoeAction :: BotAction GlobalState
 polinoeAction = BotAction
   { botActionName = "PolinomeAction"
-  , matchMsg = \_ msg -> 
+  , matchMsg = onText (\_ msg ->
       let content = T.strip msg
           canParse = case parsePolynomialAuto content of
                       Just coeffs -> length coeffs > 1 && any (/= 0) (init coeffs)
                       Nothing -> False
-      in canParse
+      in canParse)
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) $ do
         let content = T.strip (messageContent msg)

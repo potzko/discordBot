@@ -8,7 +8,10 @@ Description : Detector that scans messages for numbers and reports each number's
 
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE BlockArguments #-}
-module Bot.NumberProperties (numberPropertyAction) where
+module Bot.NumberProperties
+  ( numberPropertyAction
+  , inverseNumberPropertyAction
+  ) where
 
 import Discord.Types
 import Control.Monad (void, unless)
@@ -54,6 +57,21 @@ labelsFor n =
   , Just label <- [propertyLabel p n]
   ]
 
+-- | Names of properties that were actually TESTED on n (propertyApplies
+--   passed) but did not hold. Untested properties — the ones a guard
+--   skipped because the check would be too slow on a huge n — are
+--   omitted; saying a number "doesn't have" a property we never tested
+--   would be a lie. The label is the property's plain name (no special
+--   formatting like 'fibonacci(123)', since by definition the special
+--   form is only produced when the property holds).
+invLabelsFor :: Integer -> [T.Text]
+invLabelsFor n =
+  [ propertyName p
+  | p <- allProperties
+  , propertyApplies p n
+  , Nothing <- [propertyLabel p n]
+  ]
+
 -- | Extract bare integers (>= 2) from a message.
 extractNumbers :: T.Text -> [Integer]
 extractNumbers =
@@ -67,8 +85,8 @@ hasDigit = T.any isDigit
 numberPropertyAction :: BotAction GlobalState
 numberPropertyAction = BotAction
   { botActionName = "NumberProperties"
-  , matchMsg = \_ msg ->
-      hasDigit msg && any (not . null . labelsFor) (extractNumbers msg)
+  , matchMsg = onText (\_ msg ->
+      hasDigit msg && any (not . null . labelsFor) (extractNumbers msg))
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) do
         let nums = extractNumbers (messageContent msg)
@@ -83,3 +101,35 @@ numberPropertyAction = BotAction
 
 formatHit :: (Integer, [T.Text]) -> T.Text
 formatHit (n, props) = T.pack (show n) <> ": " <> T.intercalate ", " props
+
+-- | Inverse-side formatter: phrases the line as "N is not: …" so the
+--   output is unambiguous against the positive detector's "N: …".
+formatInvHit :: (Integer, [T.Text]) -> T.Text
+formatInvHit (n, props) = T.pack (show n) <> " is not: " <> T.intercalate ", " props
+
+-- | Explicit-command sibling of 'numberPropertyAction'. Triggered by a
+--   message that starts with "notprops" (case-insensitive); reports,
+--   for each integer in the rest of the message, the registered
+--   properties that the number does NOT have (only counting properties
+--   that were actually tested — see 'invLabelsFor').
+--
+--   We don't auto-trigger this on every numeric message the way the
+--   positive detector does: almost every number lacks most properties,
+--   so an auto-trigger would fire on essentially every numeric line and
+--   drown the channel.
+inverseNumberPropertyAction :: BotAction GlobalState
+inverseNumberPropertyAction = BotAction
+  { botActionName = "InverseNumProperties"
+  , matchMsg = onText (\_ txt -> "notprops" `T.isPrefixOf` T.toLower (T.stripStart txt))
+  , runAction = \event _ -> case event of
+      MessageCreate msg -> unless (userIsBot (messageAuthor msg)) do
+        let body = T.strip (T.dropWhile (/= ' ') (messageContent msg))
+            nums = extractNumbers body
+            hits = [(n, ls) | n <- nums, let ls = invLabelsFor n, not (null ls)]
+        case hits of
+          [] -> return ()
+          _  -> void $ sendMessageSafe "InverseNumProperties" (messageChannelId msg)
+                         (T.unlines (map formatInvHit hits))
+      _ -> return ()
+  , actionMemBudget = Nothing
+  }

@@ -28,11 +28,26 @@ library
       Bot.Choose
       Bot.Collatz
       Bot.Dice
+      Bot.E
+      Bot.ExcludedMiddleDetector
       Bot.FactorialDetector
       Bot.Factorization
       Bot.Factorize
       Bot.FibAction
       Bot.HelpAction
+      Bot.Image.ChannelCache
+      Bot.Image.Codec
+      Bot.Image.Ops
+      Bot.Image.Pipeline
+      Bot.Image.Presets
+      Bot.Image.SavedImages
+      Bot.Image.SavedPipelines
+      Bot.Image.SeamCarve
+      Bot.Image.SourceResolver
+      Bot.Image.StepCaps
+      Bot.Image.Types
+      Bot.Image.Worker
+      Bot.ImageDetector
       Bot.MathExpr
       Bot.NumberProperties
       Bot.NumberProperties.Abundant
@@ -45,6 +60,7 @@ library
       Bot.NumberProperties.Triangular
       Bot.NumberProperties.Types
       Bot.PalindromeDetector
+      Bot.Pi
       Bot.PingPong
       Bot.PolinomeAction
       Bot.Primality
@@ -61,13 +77,26 @@ library
       src
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints
   build-depends:
-      base >=4.7 && <5
+      JuicyPixels
+    , aeson
+    , array
+    , async
+    , base >=4.7 && <5
+    , base16-bytestring
+    , bytestring
     , containers
+    , cryptohash-sha256
+    , directory
     , discord-haskell
     , dotenv
+    , filepath
+    , http-client
+    , http-client-tls
+    , http-types
     , lrucache
     , random
     , regex-tdfa
+    , stm
     , text
     , time
     , transformers
@@ -79,11 +108,26 @@ executable discordBot-exe
       Bot.Choose
       Bot.Collatz
       Bot.Dice
+      Bot.E
+      Bot.ExcludedMiddleDetector
       Bot.FactorialDetector
       Bot.Factorization
       Bot.Factorize
       Bot.FibAction
       Bot.HelpAction
+      Bot.Image.ChannelCache
+      Bot.Image.Codec
+      Bot.Image.Ops
+      Bot.Image.Pipeline
+      Bot.Image.Presets
+      Bot.Image.SavedImages
+      Bot.Image.SavedPipelines
+      Bot.Image.SeamCarve
+      Bot.Image.SourceResolver
+      Bot.Image.StepCaps
+      Bot.Image.Types
+      Bot.Image.Worker
+      Bot.ImageDetector
       Bot.MathExpr
       Bot.NumberProperties
       Bot.NumberProperties.Abundant
@@ -96,6 +140,7 @@ executable discordBot-exe
       Bot.NumberProperties.Triangular
       Bot.NumberProperties.Types
       Bot.PalindromeDetector
+      Bot.Pi
       Bot.PingPong
       Bot.PolinomeAction
       Bot.Primality
@@ -110,14 +155,63 @@ executable discordBot-exe
       src
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
   build-depends:
-      base >=4.7 && <5
+      JuicyPixels
+    , aeson
+    , array
+    , async
+    , base >=4.7 && <5
+    , base16-bytestring
+    , bytestring
     , containers
+    , cryptohash-sha256
+    , directory
     , discord-haskell
     , discordBot
     , dotenv
+    , filepath
+    , http-client
+    , http-client-tls
+    , http-types
     , lrucache
     , random
     , regex-tdfa
+    , stm
+    , text
+    , time
+    , transformers
+  default-language: Haskell2010
+
+executable image-pipe-test
+  main-is: Main.hs
+  other-modules:
+      Paths_discordBot
+  autogen-modules:
+      Paths_discordBot
+  hs-source-dirs:
+      app
+  ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
+  build-depends:
+      JuicyPixels
+    , aeson
+    , array
+    , async
+    , base >=4.7 && <5
+    , base16-bytestring
+    , bytestring
+    , containers
+    , cryptohash-sha256
+    , directory
+    , discord-haskell
+    , discordBot
+    , dotenv
+    , filepath
+    , http-client
+    , http-client-tls
+    , http-types
+    , lrucache
+    , random
+    , regex-tdfa
+    , stm
     , text
     , time
     , transformers
@@ -134,14 +228,27 @@ test-suite discordBot-test
       test
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
   build-depends:
-      base >=4.7 && <5
+      JuicyPixels
+    , aeson
+    , array
+    , async
+    , base >=4.7 && <5
+    , base16-bytestring
+    , bytestring
     , containers
+    , cryptohash-sha256
+    , directory
     , discord-haskell
     , discordBot
     , dotenv
+    , filepath
+    , http-client
+    , http-client-tls
+    , http-types
     , lrucache
     , random
     , regex-tdfa
+    , stm
     , text
     , time
     , transformers

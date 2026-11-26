@@ -21,7 +21,7 @@ import Bot.Util (sendMessageSafe)
 calcAction :: BotAction GlobalState
 calcAction = BotAction
   { botActionName = "MathExpr"
-  , matchMsg = \_ txt -> 
+  , matchMsg = onText (\_ txt ->
       let cleaned = T.strip txt
           -- Only match if the entire message is a valid expression
           canParse = case evalExpr (T.unpack cleaned) of
@@ -29,7 +29,7 @@ calcAction = BotAction
                       Left _ -> False
           -- Check if it contains at least one operation (not just a number)
           hasOperation = any (`T.isInfixOf` cleaned) ["+", "-", "*", "/", "%", "**", "^", "|", "&", "!"]
-      in canParse && hasOperation
+      in canParse && hasOperation)
   , runAction = \event _ -> case event of
       MessageCreate msg -> do
         let exprText = T.strip (messageContent msg)

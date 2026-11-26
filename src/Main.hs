@@ -32,8 +32,17 @@ import Bot.HelpAction (helpAction, mathHelpAction)
 import Bot.Collatz (collatzAction)
 import Bot.Choose (chooseAction, coinflipAction)
 import Bot.Factorize (factorizeAction)
+import Bot.Pi (piAction)
+import Bot.E (eAction)
 import Bot.PalindromeDetector (palindromeAction)
-import Bot.NumberProperties (numberPropertyAction)
+import Bot.ExcludedMiddleDetector (excludedMiddleAction)
+import Bot.NumberProperties (numberPropertyAction, inverseNumberPropertyAction)
+import Bot.ImageDetector (imageDetectorAction)
+import Bot.Image.Worker (newImageWorker, startWorkerThread)
+import Bot.Image.ChannelCache (ImageCache, CachedImage(..), newImageCache, pushIfTracked)
+import Bot.Image.SourceResolver (isImageAttachment)
+import Bot.Image.SavedPipelines (newSavedPipelines)
+import Bot.Image.Presets (botPresets)
 
 -- | Per-action wall-clock cap (5 seconds).
 actionTimeoutMicros :: Int
@@ -49,19 +58,24 @@ data ActionOutcome = Ok | TimedOut | OutOfMemory
 
 -- | Handles incoming Discord events; runs the first matching action under
 --   both a wall-clock and an allocation cap.
-handleEvent :: [BotAction GlobalState] -> GlobalState -> Event -> DiscordHandler ()
-handleEvent actions state ev@(MessageCreate msg) = do
-  let msgText = messageContent msg
-      chan = messageChannelId msg
-  unless (userIsBot (messageAuthor msg)) $
-    handleActions actions msgText chan
+handleEvent :: ImageCache -> [BotAction GlobalState] -> GlobalState -> Event -> DiscordHandler ()
+handleEvent cache actions state ev@(MessageCreate msg) = do
+  let chan = messageChannelId msg
+  unless (userIsBot (messageAuthor msg)) $ do
+    -- Live cache update: if this message has image attachments AND its
+    -- channel is already tracked, push the URLs to the front of the ring.
+    -- We never auto-initialise from the event stream (that's deferred to
+    -- the first pipeline command in a channel).
+    liftIO $ mapM_ (pushIfTracked cache chan . CachedUrl . attachmentUrl)
+                   (filter isImageAttachment (messageAttachments msg))
+    handleActions actions chan
   where
-    handleActions [] _ _ = return ()
-    handleActions (b@BotAction{..}:rest) msgText chan =
-      if matchMsg state msgText
+    handleActions [] _ = return ()
+    handleActions (b@BotAction{..}:rest) chan =
+      if matchMsg state msg
         then runWithBounds b chan (runAction ev state)
-        else handleActions rest msgText chan
-handleEvent _ _ _ = return ()
+        else handleActions rest chan
+handleEvent _ _ _ _ = return ()
 
 -- | Run a handler under both a wall-clock timeout and a per-thread allocation
 --   limit. The allocation budget comes from the action's own `actionMemBudget`
@@ -89,6 +103,13 @@ main :: IO ()
 main = do
   loadFile defaultConfig
   token <- getEnv "DISCORD_TOKEN"
+  -- Image pipeline: a per-channel image cache (lazy, populated on first
+  -- use), the worker that drains the job queue, and the named-pipeline
+  -- registry (loaded from disk). The worker thread is started in
+  -- discordOnStart once we have a DiscordHandle.
+  imageCache  <- newImageCache
+  imageWorker <- newImageWorker imageCache
+  imagePipes  <- newSavedPipelines botPresets
   let globalState = GlobalState
       actions =
         [ mathHelpAction      -- before helpAction so "help -- math" wins
@@ -103,17 +124,32 @@ main = do
         , rebaseAction
         , collatzAction
         , factorizeAction
+        , piAction
+        , eAction
         , chooseAction
         , coinflipAction
+        -- image pipeline. Explicit command (`img <pipeline>`), must be
+        -- ordered BEFORE the detectors — otherwise numberPropertyAction or
+        -- factorialAction will eat messages like "img stretch 12 100" first.
+        , imageDetectorAction imageWorker imagePipes
+        -- explicit number-properties command (`notprops <n...>`) — placed
+        -- ahead of the auto-trigger detectors so its specific prefix wins
+        -- before factorialAction / palindromeAction / numberPropertyAction
+        -- get a chance to fire on a message like "notprops 11".
+        , inverseNumberPropertyAction
         -- text-based detectors
         , factorialAction
         , palindromeAction
+        , excludedMiddleAction
         -- number-based detectors
         , numberPropertyAction
         ]
   err <- runDiscord $ def
     { discordToken = T.pack token
-    , discordOnStart = liftIO $ putStrLn "Bot started"
-    , discordOnEvent = handleEvent actions globalState
+    , discordOnStart = do
+        handle <- ask
+        liftIO $ startWorkerThread imageWorker handle
+        liftIO $ putStrLn "Bot started"
+    , discordOnEvent = handleEvent imageCache actions globalState
     }
   TIO.putStrLn err

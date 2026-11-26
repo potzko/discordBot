@@ -65,7 +65,7 @@ convertBase digits fromB toB = do
 rebaseAction :: BotAction GlobalState
 rebaseAction = BotAction
   { botActionName = "RebaseAction"
-  , matchMsg = \_ msg -> "rebase" `T.isPrefixOf` T.toLower msg
+  , matchMsg = onText (\_ msg -> "rebase" `T.isPrefixOf` T.toLower msg)
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) $ do
         let input = messageContent msg

@@ -20,7 +20,7 @@ import Bot.Util (sendMessageSafe)
 factorialAction :: BotAction GlobalState
 factorialAction = BotAction
   { botActionName = "FactorialDetector"
-  , matchMsg = \_ msg -> any isFactorial (T.words msg)  -- Only run if message contains factorial-looking tokens
+  , matchMsg = onText (\_ msg -> any isFactorial (T.words msg))  -- Only run if message contains factorial-looking tokens
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) do
         let txt = messageContent msg

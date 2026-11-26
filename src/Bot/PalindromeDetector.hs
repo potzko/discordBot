@@ -37,9 +37,9 @@ hasVariety t = case T.uncons t of
 palindromeAction :: BotAction GlobalState
 palindromeAction = BotAction
   { botActionName = "PalindromeDetector"
-  , matchMsg = \_ txt ->
+  , matchMsg = onText (\_ txt ->
       let n = normalize txt
-      in T.length n >= minLen && hasVariety n && isPalindrome n
+      in T.length n >= minLen && hasVariety n && isPalindrome n)
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) do
         let n = normalize (messageContent msg)

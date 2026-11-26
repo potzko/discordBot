@@ -25,7 +25,7 @@ pickRandom xs = do
 chooseAction :: BotAction GlobalState
 chooseAction = BotAction
   { botActionName = "Choose"
-  , matchMsg = \_ txt -> "choose " `T.isPrefixOf` T.toLower txt
+  , matchMsg = onText (\_ txt -> "choose " `T.isPrefixOf` T.toLower txt)
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) $ do
         let content = T.strip $ T.dropWhile (/= ' ') (messageContent msg)
@@ -45,7 +45,7 @@ chooseAction = BotAction
 coinflipAction :: BotAction GlobalState
 coinflipAction = BotAction
   { botActionName = "Coinflip"
-  , matchMsg = \_ txt -> "coinflip" `T.isPrefixOf` T.toLower (T.strip txt)
+  , matchMsg = onText (\_ txt -> "coinflip" `T.isPrefixOf` T.toLower (T.strip txt))
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) $ do
         result <- liftIO (pickRandom ["heads", "tails"])

@@ -14,6 +14,7 @@ description:         Please see the README on GitHub at <https://github.com/gith
 
 dependencies:
   - base >= 4.7 && < 5
+  - array
   - discord-haskell
   - text
   - containers
@@ -23,6 +24,18 @@ dependencies:
   - transformers
   - lrucache
   - time
+  - bytestring
+  - JuicyPixels
+  - http-client
+  - http-client-tls
+  - http-types
+  - async
+  - stm
+  - cryptohash-sha256
+  - base16-bytestring
+  - directory
+  - filepath
+  - aeson
 
 ghc-options:
 - -Wall
@@ -56,6 +69,18 @@ executables:
     dependencies:
     - discordBot
     - transformers      # <-- added here
+  image-pipe-test:
+    # Discord-free CLI harness around Bot.Image.Pipeline. Lets us iterate
+    # on ops + the pipeline DSL without round-tripping through Discord.
+    main:                Main.hs
+    source-dirs:         app
+    ghc-options:
+    - -threaded
+    - -rtsopts
+    - -with-rtsopts=-N
+    dependencies:
+    - discordBot
+    - bytestring
 
 tests:
   discordBot-test:

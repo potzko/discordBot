@@ -26,7 +26,7 @@ fib a
 fibAction :: BotAction GlobalState
 fibAction = BotAction
   { botActionName = "FibAction"
-  , matchMsg = \_ msg -> "fib " `T.isPrefixOf` T.toLower msg
+  , matchMsg = onText (\_ msg -> "fib " `T.isPrefixOf` T.toLower msg)
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) $ do
         let content = T.dropWhile (== ' ') $ T.drop 3 $ messageContent msg

@@ -28,9 +28,9 @@ factorizeTimeoutMicros = 2000000
 factorizeAction :: BotAction GlobalState
 factorizeAction = BotAction
   { botActionName = "Factorize"
-  , matchMsg = \_ msg ->
+  , matchMsg = onText (\_ msg ->
       let l = T.toLower msg
-      in "factorize " `T.isPrefixOf` l || "factorise " `T.isPrefixOf` l
+      in "factorize " `T.isPrefixOf` l || "factorise " `T.isPrefixOf` l)
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) $ do
         let content = T.strip $ T.dropWhile (/= ' ') (messageContent msg)
@@ -56,7 +56,7 @@ factorizeAction = BotAction
                   Just str ->
                     void $ sendMessageSafe "Factorize" (messageChannelId msg) str
       _ -> return ()
-  , actionMemBudget = Just (500 * 1024 * 1024)
+  , actionMemBudget = Just (2 * 1024 * 1024 * 1024)
   }
 
 formatFactorization :: Integer -> [(Integer, Int)] -> T.Text

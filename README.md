@@ -24,6 +24,8 @@ Responds to the following commands:
 - - A factorized form using the roots
 - `collatz N` → Shows the 3n+1 sequence, stopping time, and peak value
 - `factorize N` → Prime factorization (Pollard rho-Brent, 2 s timeout). E.g.: `factorize 360` → `360 = 2^3 * 3^2 * 5`
+- `pi N` (default 0) → 100 hex digits of π starting at position N, via the Bailey-Borwein-Plouffe spigot. Pipe through `rebase` to convert to another base.
+- `e N` (default 0) → 100 decimal digits of e starting at position N, via `e = Σ 1/k!` in fixed-point Integer arithmetic. Pipe through `rebase` to convert to another base.
 - `choose A | B | C` → Picks one option uniformly at random
 - `coinflip` → Flips a coin (heads or tails)
 - `help -- math` → Longer help that explains the math behind each command (general listing is shown by `command`)

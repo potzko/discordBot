@@ -11,7 +11,7 @@ import Bot.Types
 pingAction :: BotAction GlobalState
 pingAction = BotAction
   { botActionName = "PingPong:Ping"
-  , matchMsg = \_ txt -> "ping" `T.isPrefixOf` txt
+  , matchMsg = onText (\_ txt -> "ping" `T.isPrefixOf` txt)
   , runAction = \event _ -> case event of
       MessageCreate msg ->
         void $ sendMessageSafe "PingPong:Ping" (messageChannelId msg) "Pong!"
@@ -22,7 +22,7 @@ pingAction = BotAction
 pongAction :: BotAction GlobalState
 pongAction = BotAction
   { botActionName = "PingPong:Pong"
-  , matchMsg = \_ txt -> "pong" `T.isPrefixOf` txt
+  , matchMsg = onText (\_ txt -> "pong" `T.isPrefixOf` txt)
   , runAction = \event _ -> case event of
       MessageCreate msg ->
         void $ sendMessageSafe "PingPong:Pong" (messageChannelId msg) "Ping!"

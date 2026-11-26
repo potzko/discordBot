@@ -25,7 +25,7 @@ collatzSeq n
 collatzAction :: BotAction GlobalState
 collatzAction = BotAction
   { botActionName = "Collatz"
-  , matchMsg = \_ msg -> "collatz " `T.isPrefixOf` T.toLower msg
+  , matchMsg = onText (\_ msg -> "collatz " `T.isPrefixOf` T.toLower msg)
   , runAction = \event _ -> case event of
       MessageCreate msg -> unless (userIsBot (messageAuthor msg)) $ do
         let content = T.strip $ T.dropWhile (/= ' ') (messageContent msg)
