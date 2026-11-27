@@ -3,7 +3,7 @@
 -- `fourFaces` evaluates the series truncated at four faces, and `seriesRoots`
 -- repeats it from successive guesses, deflating the roots as it finds them.
 {-# LANGUAGE BangPatterns, MonoLocalBinds #-}
--- Polynomial passes are the whole cost, so their accumulators must stay unboxed.
+-- Polynomial passes are the whole cost, so their accumulators stay unboxed.
 {-# OPTIONS_GHC -O2 -fmax-worker-args=32 #-}
 module Bot.PowerSeries (fourFaces, seriesRoots) where
 
@@ -71,51 +71,53 @@ whole (C re im) = re :+ im
 at :: Poly -> Int -> C
 at p = parts . coefficient p
 
-evaluate :: Poly -> Complex Double -> Complex Double
-evaluate p@(Poly degree _) z = go 0 (C 0 0)
+-- A guess z, the height |p(z)| and the sum of the term sizes of p(z).
+data Point = Point !(Complex Double) !Double !Double
+
+evaluate :: Poly -> Complex Double -> Point
+evaluate p@(Poly degree _) z = go 0 (C 0 0) 0
   where
     x = parts z
-    go !i !acc
-      | i > degree = whole acc
-      | otherwise = go (i + 1) (horner x acc (at p i))
+    r = magnitude z
+    go !i !acc !total
+      | i > degree = Point z (magnitude (whole acc)) total
+      | otherwise =
+          go (i + 1) (horner x acc (at p i)) (total * r + size p i)
 
--- The first six coefficients c0 to c5 of p(z + h) as a polynomial in h, and the
--- sum of the term sizes of p(z).
+-- The first six coefficients c0 to c5 of p(z + h) as a polynomial in h.
 data Jet = Jet
   !(Complex Double) !(Complex Double) !(Complex Double)
-  !(Complex Double) !(Complex Double) !(Complex Double) !Double
+  !(Complex Double) !(Complex Double) !(Complex Double)
 
 -- One pass of repeated synthetic division, all six quotients at once.
 jet :: Poly -> Complex Double -> Jet
-jet p@(Poly degree _) z = go 0 zero zero zero zero zero zero 0
+jet p@(Poly degree _) z = go 0 zero zero zero zero zero zero
   where
     zero = C 0 0
     x = parts z
-    r = magnitude z
-    go !i !c0 !c1 !c2 !c3 !c4 !c5 !total
+    go !i !c0 !c1 !c2 !c3 !c4 !c5
       | i > degree =
           Jet (whole c0) (whole c1) (whole c2) (whole c3) (whole c4) (whole c5)
-            total
       | otherwise =
           go (i + 1) (horner x c0 (at p i)) (horner x c1 c0) (horner x c2 c1)
             (horner x c3 c2) (horner x c4 c3) (horner x c5 c4)
-            (total * r + size p i)
 
 -- With p(z + h) = c0 - b h + c2 h^2 + ... the paper gives the zero
 -- h = (c0 / b) S, where t_k = c_k (c0 / b)^(k-1) / b. The series only
 -- converges for small t, so a step aims at p(z + h) = (1 - l) p(z) instead,
 -- which replaces c0 by l c0, and halves l until |p| really drops, giving up
 -- after 60 tries.
-step :: Poly -> Complex Double -> Maybe (Complex Double)
-step p z
+step :: Poly -> Point -> Maybe Point
+step p (Point z height total)
   -- Nothing is left to gain below rounding error.
   | height <= 4.0e-16 * total = Nothing
   -- The series needs b /= 0, so step off a stationary point.
-  | c1 == 0 = Just (z + (1.0e-3 * (1 + magnitude z) :+ 0) * cis 1)
-  | otherwise = find improves (map aim (take 60 (iterate (/ 2) 1)))
+  | c1 == 0 =
+      Just (evaluate p (z + (1.0e-3 * (1 + magnitude z) :+ 0) * cis 1))
+  | otherwise =
+      find improves (map (evaluate p . aim) (take 60 (iterate (/ 2) 1)))
   where
-    Jet c0 c1 c2 c3 c4 c5 total = jet p z
-    height = magnitude c0
+    Jet c0 c1 c2 c3 c4 c5 = jet p z
     b = negate c1
     aim l =
       let u = l * c0 / b
@@ -123,18 +125,17 @@ step p z
           w = v * u
           x = w * u
       in z + u * fourFaces (c2 * v) (c3 * w) (c4 * x) (c5 * x * u)
-    improves next = magnitude (evaluate p next) < height
+    improves (Point _ next _) = next < height
 
-root :: Poly -> Complex Double -> Complex Double
-root p = go maxSteps
+root :: Poly -> Complex Double -> Point
+root p = go maxSteps . evaluate p
   where
-    go 0 z = z
-    go left z = maybe z (go (left - 1 :: Int)) (step p z)
+    go 0 point = point
+    go left point = maybe point (go (left - 1 :: Int)) (step p point)
 
 -- Whether |p(z)| is small beside the sum of its term sizes.
-settled :: Poly -> Complex Double -> Bool
-settled p z = magnitude c0 <= 1.0e-8 * total
-  where Jet c0 _ _ _ _ _ total = jet p z
+settled :: Point -> Bool
+settled (Point _ height total) = height <= 1.0e-8 * total
 
 -- Guesses off the real axis, first at the geometric mean of the root sizes and
 -- then at the scale of the largest (Fujiwara's bound). The inner circle keeps
@@ -142,8 +143,9 @@ settled p z = magnitude c0 <= 1.0e-8 * total
 -- is the stable order to deflate in. A drop in |p| can be too small for a double
 -- to show, so a stalled search starts over from another angle.
 search :: Poly -> Complex Double
-search p@(Poly degree _) = fromMaybe (root p 0) (find (settled p) attempts)
+search p@(Poly degree _) = z
   where
+    Point z _ _ = fromMaybe (root p 0) (find settled attempts)
     attempts =
       [ root p ((radius :+ 0) * cis angle)
       | radius <- [mean, bound], angle <- [1 .. 8] ]
@@ -172,7 +174,8 @@ deflate r p@(Poly degree _) = Poly (degree - 1) (runSTUArray quotient)
 -- Takes real coefficients highest power first, with a nonzero leading one. Each
 -- root is found on the deflated polynomial, then refined on the original to shed
 -- the error that deflation accumulates. A root clearly off the real axis brings
--- its conjugate along without a second search.
+-- its conjugate along without a second search. The margin is wide because a
+-- repeated real root is only found to a few digits, and so lands off the axis.
 seriesRoots :: [Double] -> [Complex Double]
 seriesRoots coeffs = peel original
   where
@@ -180,7 +183,7 @@ seriesRoots coeffs = peel original
     peel p@(Poly degree _)
       | degree < 1 = []
       | otherwise =
-          let r = root original (search p)
-              paired = degree > 1 && abs (imagPart r) > 1.0e-6 * magnitude r
+          let Point r _ _ = root original (search p)
+              paired = degree > 1 && abs (imagPart r) > 1.0e-2 * magnitude r
               found = if paired then [r, conjugate r] else [r]
           in found ++ peel (foldl' (flip deflate) p found)

@@ -56,13 +56,27 @@ affordable n = do
   let coeffs = 1 : take n (map spread (iterate scramble n))
       scramble x = (x * 1103515245 + 12345) `mod` 2147483648
       spread x = fromIntegral (x `mod` 2001 - 1000) / 100
-      residual z = magnitude (foldl' (\acc c -> acc * z + (c :+ 0)) 0 coeffs)
-      size z = foldl' (\acc c -> acc * magnitude z + abs c) 0 coeffs
+      -- Outside the unit circle the reversed polynomial is read at 1/z, since
+      -- the powers of z overflow a double.
+      fits z
+        | magnitude z <= 1 = small z coeffs
+        | otherwise = small (1 / z) (reverse coeffs)
+      small z cs =
+        magnitude (foldl' (\acc c -> acc * z + (c :+ 0)) 0 cs)
+          <= 1.0e-9 * foldl' (\acc c -> acc * magnitude z + abs c) 0 cs
       found = seriesRoots coeffs
   ok <- check ("series affords degree " ++ show n)
-    (length found == n && all (\z -> residual z <= 1.0e-9 * size z) found)
+    (length found == n && all fits found)
   disableAllocationLimit
   return ok
+
+-- Whether the roots multiply back out to the monic polynomial they came from.
+rebuilds :: [Double] -> IO Bool
+rebuilds coeffs = check ("series rebuilds " ++ show coeffs)
+  (and (zipWith (\c b -> magnitude ((c :+ 0) - b) <= 1.0e-8) coeffs built))
+  where
+    built = foldl' factor [1] (seriesRoots coeffs)
+    factor p r = zipWith (-) (p ++ [0]) (0 : map (r *) p)
 
 unity :: Int -> [Complex Double]
 unity n = [cis (2 * pi * fromIntegral k / fromIntegral n) | k <- [0 .. n - 1]]
@@ -126,5 +140,6 @@ main = do
         [1, -36, 546, -4536, 22449, -67284, 118124, -109584, 40320],
         map fromIntegral [1 .. 8 :: Int])
     ]
-  large <- mapM affordable [100, 300]
-  unless (and (command : catalan : wallis : listed : large ++ solved ++ shown ++ results)) exitFailure
+  large <- mapM affordable [100, 300, 1000]
+  repeated <- mapM rebuilds [[1, -11, 45, -81, 54], [1, 9, 27, 27]]
+  unless (and (command : catalan : wallis : listed : large ++ repeated ++ solved ++ shown ++ results)) exitFailure
