@@ -1,4 +1,4 @@
--- Plain assertion tests for the polynomial parser, report, series solver and rebase.
+-- Plain assertion tests for the polynomial parser, report, series solver, rebase and help pages.
 -- `check` names each case and `main` fails if any case is false.
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
@@ -11,6 +11,7 @@ import qualified Data.Text as T
 import System.Exit (exitFailure)
 import System.Mem (setAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import Bot.Polynomial (parsePolynomial, parseAberth, coefficients, report)
+import Bot.HelpAction (helpReply)
 import Bot.PowerSeries (fourFaces, seriesRoots)
 import Bot.RebaseAction (rebaseReply)
 
@@ -87,6 +88,26 @@ rebases :: (T.Text, T.Text) -> IO Bool
 rebases (input, expected) = check ("rebase " ++ T.unpack input)
   (rebaseReply ("rebase " <> input) == expected)
 
+-- The default reply lists every page, each page exists, and every reply fits in
+-- one Discord message, which holds 2000 characters.
+helps :: IO Bool
+helps = check "help pages" (listed && all fits replies && ignored && fallback)
+  where
+    reply = helpReply . T.pack
+    number n = reply ("help -" ++ show (n :: Int))
+    index = reply "help"
+    pages = takeWhile (/= index) (map number [0 ..])
+    replies = index : pages
+    fits = maybe False ((<= 2000) . T.length)
+    listed = length pages > 1 && and
+      [ maybe False (T.isInfixOf (T.pack ("`help -" ++ show n ++ "`"))) index
+      | n <- [0 .. length pages - 1] ]
+    ignored = all ((== Nothing) . reply)
+      ["", "help me", "helpful", "help -0 please", "say help"]
+    fallback = all ((== index) . reply)
+      ["Help", " help ", "help -99", "help -x", "help -- math"]
+      && reply "HELP -1" == number 1
+
 unity :: Int -> [Complex Double]
 unity n = [cis (2 * pi * fromIntegral k / fromIntegral n) | k <- [0 .. n - 1]]
 
@@ -106,7 +127,7 @@ main = do
     ++ map ignores
       [ "", "+", "solve", "5", "x - x", "xd", "xylophone", "x^", "x^-1", "2^x"
       , "x^1.5", "x +", "x -- 1", "Infinity x", "1e999x", "solve solve x"
-      , "solve series x", "arbeth x" ]
+      , "solve series x", "aberth x" ]
   shown <- mapM reports
     [ ("real roots", [2, 0, -8], [2, -2],
         "roots to 2x^2 - 8\n\n```\n2\n-2\n```")
@@ -117,10 +138,10 @@ main = do
     , ("tiny coefficient", [0.5, -1.0e-10], [2.0e-10],
         "roots to 0.5x - 1.0e-10\n\n```\n0\n```")
     ]
-  command <- check "arbeth command needs its prefix"
-    (fmap coefficients (parseAberth "Arbeth x^2 - 1") == Just [1, 0, -1]
+  command <- check "aberth command needs its prefix"
+    (fmap coefficients (parseAberth "Aberth x^2 - 1") == Just [1, 0, -1]
       && all ((== Nothing) . parseAberth)
-           ["x^2 - 1", "arbeth", "arbeth solve x", "solve x"])
+           ["x^2 - 1", "aberth", "aberth solve x", "arbeth x", "solve x"])
   rebased <- mapM rebases
     [ ("12 10 2", "`12` (base 10) = `1100` (base 2)")
     , ("2 10 -2", "`2` (base 10) = `110` (base -2)")
@@ -174,5 +195,6 @@ main = do
         map fromIntegral [1 .. 8 :: Int])
     ]
   large <- mapM affordable [100, 300, 1000]
+  helped <- helps
   repeated <- mapM rebuilds [[1, -11, 45, -81, 54], [1, 9, 27, 27]]
-  unless (and (command : catalan : wallis : large ++ rebased ++ repeated ++ solved ++ shown ++ results)) exitFailure
+  unless (and (helped : command : catalan : wallis : large ++ rebased ++ repeated ++ solved ++ shown ++ results)) exitFailure
