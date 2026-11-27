@@ -1,8 +1,8 @@
 -- Polynomials in x as typed in a chat message.
--- `parsePolynomial` and `parseAberth` read the text into a sparse map from power to coefficient,
--- cheap enough to run on every message, and `coefficients` expands it into the
--- dense list, highest power first, that the solvers consume. `report` renders
--- the reply from those coefficients and their roots.
+-- `parsePolynomial` and `parseAberth` read the text into a sparse map from power
+-- to coefficient, cheap enough to run on every message, and `coefficients`
+-- expands it into the dense list, highest power first, that the solvers consume.
+-- `report` renders the reply from those coefficients and their roots.
 {-# LANGUAGE OverloadedStrings #-}
 module Bot.Polynomial
   (Polynomial, parsePolynomial, parseAberth, coefficients, report) where
