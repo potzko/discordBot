@@ -12,11 +12,11 @@ src/
 └── Bot/
     ├── Types.hs                     -- BotAction record, GlobalState, MessagePredicate / MessageAction
     ├── Util.hs                      -- sendMessageSafe (use this for ALL replies — caps at 2000 chars)
-    ├── HelpAction.hs                -- helpAction ("command") and mathHelpAction ("help -- math")
+    ├── HelpAction.hs                -- "help" and "help -N" pages
     ├── PingPong.hs                  -- pingAction / pongAction
     ├── Dice.hs                      -- "roll …"
-    ├── MathExpr.hs                  -- "calc …"
-    ├── PolinomeAction.hs            -- "solve ..." and "arbeth ..."
+    ├── MathExpr.hs                  -- bare integer expressions
+    ├── PolinomeAction.hs            -- "solve ..." and "aberth ..."
     ├── Polynomial.hs                -- pure polynomial parser and reply text
     ├── PowerSeries.hs               -- pure hyper-Catalan series root solver
     ├── FibAction.hs                 -- "fib N"
@@ -73,8 +73,7 @@ whose `matchMsg` returns True. There is no fallthrough.
 Consequences:
 
 - **Order matters.** Place narrow-trigger commands (`fib `, `roll `, `factorize `)
-  before broad detectors. The current order in `Main.hs` is: math help, general
-  help, explicit commands, text-based detectors, number-based detectors.
+  before broad detectors. The current order in `Main.hs` is: help, explicit commands, text-based detectors, number-based detectors.
 - **If two detectors would both fire on the same message, only one runs.** If
   you need both, **combine them in a single detector**. See `Bot.NumberProperties`:
   every property is a separate file, but one action fires and reports them all.
@@ -113,9 +112,8 @@ Consequences:
    group based on what `matchMsg` looks like).
 3. Add `Bot.Foo` to **both** `exposed-modules` (library) and `other-modules`
    (executable) in `discordBot.cabal`.
-4. Update `Bot.HelpAction.helpText` (one entry) and, if relevant, the
-   `mathHelpText` for the math explanation.
-5. Update `README.md`.
+4. Add an entry to a page in `Bot.HelpAction.pages`. The tests fail if a page
+   outgrows one Discord message.
 
 ## Adding a passive detector
 

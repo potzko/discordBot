@@ -19,9 +19,9 @@ Responds to the following commands:
 - - rebase 2 10 -2 -> 110
 - - rebase 3 10 3/2 -> 20
 - - A base is a whole number or a fraction `a/b`, either part may be negative. In lowest terms `|a|` is above `|b|` and at most 64, or the base is 1.
-- `calc <math expression>` → Evaluates and returns the result of the expression
+- `<math expression>` such as `1 + 2 * 3` -> Evaluates integer arithmetic, with `**` for powers and `^` for xor
 - `solve <polynomial>` -> Parses and solves for roots with the hyper-Catalan power series. The word `solve` is optional, and `series` works too.
-- `arbeth <polynomial>` -> The same, solved with Aberth iteration.
+- `aberth <polynomial>` -> The same, solved with Aberth iteration.
 - - Replies with the cleaned up polynomial and its roots, one `a + bi` per line
 - `collatz N` → Shows the 3n+1 sequence, stopping time, and peak value
 - `factorize N` → Prime factorization (Pollard rho-Brent, 2 s timeout). E.g.: `factorize 360` → `360 = 2^3 * 3^2 * 5`
@@ -29,7 +29,7 @@ Responds to the following commands:
 - `e N` (default 0) → 100 decimal digits of e starting at position N, via `e = Σ 1/k!` in fixed-point Integer arithmetic. Pipe through `rebase` to convert to another base.
 - `choose A | B | C` → Picks one option uniformly at random
 - `coinflip` → Flips a coin (heads or tails)
-- `help -- math` → Longer help that explains the math behind each command (general listing is shown by `command`)
+- `help` -> Explains the help format and lists the pages, `help -0`, `help -1` and so on show one each
 - `roll` Lable(NdK) e.g. : 
 - - roll attack(2d8 electric(2d6 1d4)) →
 ```

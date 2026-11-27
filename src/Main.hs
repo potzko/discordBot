@@ -28,7 +28,7 @@ import Bot.FactorialDetector (factorialAction)
 import Bot.PolinomeAction (polinoeAction, aberthAction)
 import Bot.FibAction (fibAction)
 import Bot.RebaseAction (rebaseAction)
-import Bot.HelpAction (helpAction, mathHelpAction)
+import Bot.HelpAction (helpAction)
 import Bot.Collatz (collatzAction)
 import Bot.Choose (chooseAction, coinflipAction)
 import Bot.Factorize (factorizeAction)
@@ -112,8 +112,7 @@ main = do
   imagePipes  <- newSavedPipelines botPresets
   let globalState = GlobalState
       actions =
-        [ mathHelpAction      -- before helpAction so "help -- math" wins
-        , helpAction
+        [ helpAction
         -- explicit commands
         , pingAction
         , pongAction

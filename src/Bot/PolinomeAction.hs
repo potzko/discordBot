@@ -1,5 +1,5 @@
 -- The polynomial commands. `polinoeAction` answers a bare polynomial, `solve`
--- or `series` with the power series solver, `aberthAction` answers `arbeth` with
+-- or `series` with the power series solver, `aberthAction` answers `aberth` with
 -- Aberth iteration. Parsing and the reply text live in Bot.Polynomial.
 {-# LANGUAGE OverloadedStrings #-}
 {-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}

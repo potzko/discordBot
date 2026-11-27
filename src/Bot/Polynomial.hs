@@ -26,11 +26,11 @@ parsePolynomial message =
       prefixed = asum (map (`T.stripPrefix` squashed) ["solve", "series"])
   in parseBody (fromMaybe squashed prefixed)
 
--- The `arbeth` command, whose prefix is required.
+-- The `aberth` command, whose prefix is required.
 parseAberth :: T.Text -> Maybe Polynomial
 parseAberth message =
   parseBody . T.filter (not . isSpace)
-    =<< T.stripPrefix "arbeth" (T.toLower (T.stripStart message))
+    =<< T.stripPrefix "aberth" (T.toLower (T.stripStart message))
 
 parseBody :: T.Text -> Maybe Polynomial
 parseBody body = case readP_to_S polynomial (T.unpack body) of
