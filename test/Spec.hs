@@ -5,10 +5,11 @@ module Main (main) where
 
 import Control.Monad (unless)
 import Data.Complex (Complex((:+)), cis, magnitude)
-import Data.List (delete, minimumBy)
+import Data.List (delete, foldl', minimumBy)
 import Data.Ord (comparing)
 import qualified Data.Text as T
 import System.Exit (exitFailure)
+import System.Mem (setAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import Bot.Polynomial (parsePolynomial, parseSeries, coefficients, report)
 import Bot.PowerSeries (hyperCatalanSum, seriesRoots)
 
@@ -45,6 +46,23 @@ matches tolerance (r : rest) found =
 solves :: (String, Double, [Double], [Complex Double]) -> IO Bool
 solves (name, tolerance, coeffs, expected) =
   check ("series " ++ name) (matches tolerance expected (seriesRoots coeffs))
+
+-- Solves under the allocation budget the bot gives an action, which throws
+-- when exceeded, and checks each residual against the sizes of its terms.
+affordable :: Int -> IO Bool
+affordable n = do
+  setAllocationCounter (100 * 1024 * 1024)
+  enableAllocationLimit
+  let coeffs = 1 : take n (map spread (iterate scramble n))
+      scramble x = (x * 1103515245 + 12345) `mod` 2147483648
+      spread x = fromIntegral (x `mod` 2001 - 1000) / 100
+      residual z = magnitude (foldl' (\acc c -> acc * z + (c :+ 0)) 0 coeffs)
+      size z = foldl' (\acc c -> acc * magnitude z + abs c) 0 coeffs
+      found = seriesRoots coeffs
+  ok <- check ("series affords degree " ++ show n)
+    (length found == n && all (\z -> residual z <= 1.0e-9 * size z) found)
+  disableAllocationLimit
+  return ok
 
 unity :: Int -> [Complex Double]
 unity n = [cis (2 * pi * fromIntegral k / fromIntegral n) | k <- [0 .. n - 1]]
@@ -108,4 +126,5 @@ main = do
         [1, -36, 546, -4536, 22449, -67284, 118124, -109584, 40320],
         map fromIntegral [1 .. 8 :: Int])
     ]
-  unless (and (command : catalan : wallis : listed : solved ++ shown ++ results)) exitFailure
+  large <- mapM affordable [100, 300]
+  unless (and (command : catalan : wallis : listed : large ++ solved ++ shown ++ results)) exitFailure
