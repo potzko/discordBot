@@ -5,14 +5,13 @@
 #  budget in Main.runWithBounds.)
 set -euo pipefail
 
-# DNS settle: systemd's network-online.target sometimes reports "ready" before
-# the resolver is actually usable, which makes the bot crash at startup with
-# "Name or service not known". Skip the sleep for interactive runs (terminal
-# attached to stdin), the resolver is already up by the time a human types
-# ./run.sh, and 10s per iteration is painful during development.
-if [[ ! -t 0 ]]; then
-  sleep 10
-fi
+# systemd's network-online.target can report ready before the resolver works,
+# which crashes the bot at startup with "Name or service not known". Wait for a
+# lookup to succeed, and after 30 tries start anyway so the error shows.
+for _ in {1..30}; do
+  getent hosts discord.com >/dev/null && break
+  sleep 1
+done
 
 stack build
 
