@@ -1,4 +1,4 @@
--- Plain assertion tests for the polynomial parser, report and series solver.
+-- Plain assertion tests for the polynomial parser, report, series solver and rebase.
 -- `check` names each case and `main` fails if any case is false.
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
@@ -10,8 +10,9 @@ import Data.Ord (comparing)
 import qualified Data.Text as T
 import System.Exit (exitFailure)
 import System.Mem (setAllocationCounter, enableAllocationLimit, disableAllocationLimit)
-import Bot.Polynomial (parsePolynomial, parseSeries, coefficients, report)
+import Bot.Polynomial (parsePolynomial, parseAberth, coefficients, report)
 import Bot.PowerSeries (fourFaces, seriesRoots)
+import Bot.RebaseAction (rebaseReply)
 
 check :: String -> Bool -> IO Bool
 check name ok = do
@@ -77,6 +78,15 @@ rebuilds coeffs = check ("series rebuilds " ++ show coeffs)
     built = foldl' factor [1] (seriesRoots coeffs)
     factor p r = zipWith (-) (p ++ [0]) (0 : map (r *) p)
 
+badBase, usage :: T.Text
+badBase = "A base is a whole number or a fraction a/b with |a| > |b|, |a| at most \
+  \64, or 1."
+usage = "Usage: `rebase <number> <fromBase> <toBase>`"
+
+rebases :: (T.Text, T.Text) -> IO Bool
+rebases (input, expected) = check ("rebase " ++ T.unpack input)
+  (rebaseReply ("rebase " <> input) == expected)
+
 unity :: Int -> [Complex Double]
 unity n = [cis (2 * pi * fromIntegral k / fromIntegral n) | k <- [0 .. n - 1]]
 
@@ -91,10 +101,12 @@ main = do
       , ("x + x^2 - x^2", [1, 0])
       , ("2.5x - 1e-10", [2.5, -1.0e-10])
       , ("5 + x", [1, 5])
+      , ("Series x^2 - 1", [1, 0, -1])
       ]
     ++ map ignores
       [ "", "+", "solve", "5", "x - x", "xd", "xylophone", "x^", "x^-1", "2^x"
-      , "x^1.5", "x +", "x -- 1", "Infinity x", "1e999x", "solve solve x", "series x" ]
+      , "x^1.5", "x +", "x -- 1", "Infinity x", "1e999x", "solve solve x"
+      , "solve series x", "arbeth x" ]
   shown <- mapM reports
     [ ("real roots", [2, 0, -8], [2, -2],
         "roots to 2x^2 - 8\n\n```\n2\n-2\n```")
@@ -105,9 +117,31 @@ main = do
     , ("tiny coefficient", [0.5, -1.0e-10], [2.0e-10],
         "roots to 0.5x - 1.0e-10\n\n```\n0\n```")
     ]
-  command <- check "series command needs its prefix"
-    (fmap coefficients (parseSeries "Series x^2 - 1") == Just [1, 0, -1]
-      && parseSeries "x^2 - 1" == Nothing && parseSeries "series" == Nothing)
+  command <- check "arbeth command needs its prefix"
+    (fmap coefficients (parseAberth "Arbeth x^2 - 1") == Just [1, 0, -1]
+      && all ((== Nothing) . parseAberth)
+           ["x^2 - 1", "arbeth", "arbeth solve x", "solve x"])
+  rebased <- mapM rebases
+    [ ("12 10 2", "`12` (base 10) = `1100` (base 2)")
+    , ("2 10 -2", "`2` (base 10) = `110` (base -2)")
+    , ("110 -2 10", "`110` (base -2) = `2` (base 10)")
+    , ("-3 10 -2", "`-3` (base 10) = `1101` (base -2)")
+    , ("2 10 2/-1", "`2` (base 10) = `110` (base -2)")
+    , ("3 10 3/2", "`3` (base 10) = `20` (base 3/2)")
+    , ("3 10 -3/-2", "`3` (base 10) = `20` (base 3/2)")
+    , ("20 6/4 10", "`20` (base 3/2) = `3` (base 10)")
+    , ("1 10 -3/2", "`1` (base 10) = `1` (base -3/2)")
+    , ("-1 10 -3/2", "`-1` (base 10) = `22` (base -3/2)")
+    , ("-1 10 3/-2", "`-1` (base 10) = `22` (base -3/2)")
+    , ("-5 10 2", "`-5` (base 10) = `-101` (base 2)")
+    , ("-101 2 10", "`-101` (base 2) = `-5` (base 10)")
+    , ("5 10 1", "`5` (base 10) = `11111` (base 1)")
+    , ("11 3/2 10", "`11` (base 3/2) is 5/2, only whole numbers can be rewritten.")
+    , ("2 2 10", "Invalid digits for source base.")
+    , ("5 10 1/2", badBase), ("5 10 -1", badBase), ("5 10 0", badBase)
+    , ("5 10 3/0", badBase), ("5 10 65", badBase), ("5 10 4/4/4", usage)
+    , ("5 10 1.5", usage), ("5 10", usage)
+    ]
   catalan <- check "four faces of the Catalan series"
     (near 1.0e-12 (fourFaces 0.1 0 0 0) 1.1264)
   -- The cubic of section 8 in Wildberger and Rubine, four faces deep.
@@ -141,4 +175,4 @@ main = do
     ]
   large <- mapM affordable [100, 300, 1000]
   repeated <- mapM rebuilds [[1, -11, 45, -81, 54], [1, 9, 27, 27]]
-  unless (and (command : catalan : wallis : large ++ repeated ++ solved ++ shown ++ results)) exitFailure
+  unless (and (command : catalan : wallis : large ++ rebased ++ repeated ++ solved ++ shown ++ results)) exitFailure
