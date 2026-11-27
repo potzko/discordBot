@@ -11,7 +11,7 @@ import qualified Data.Text as T
 import System.Exit (exitFailure)
 import System.Mem (setAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import Bot.Polynomial (parsePolynomial, parseSeries, coefficients, report)
-import Bot.PowerSeries (hyperCatalanSum, seriesRoots)
+import Bot.PowerSeries (fourFaces, seriesRoots)
 
 check :: String -> Bool -> IO Bool
 check name ok = do
@@ -96,10 +96,10 @@ main = do
     (fmap coefficients (parseSeries "Series x^2 - 1") == Just [1, 0, -1]
       && parseSeries "x^2 - 1" == Nothing && parseSeries "series" == Nothing)
   catalan <- check "four faces of the Catalan series"
-    (near 1.0e-12 (hyperCatalanSum 4 [0.1]) 1.1264)
-  -- The cubic of section 8 in Wildberger and Rubine, three faces deep.
-  wallis <- check "three faces of Wallis's cubic"
-    (near 1.0e-9 (0.1 * hyperCatalanSum 3 [-0.06, -0.001]) 0.0945345708)
+    (near 1.0e-12 (fourFaces 0.1 0 0 0) 1.1264)
+  -- The cubic of section 8 in Wildberger and Rubine, four faces deep.
+  wallis <- check "four faces of Wallis's cubic"
+    (near 1.0e-9 (0.1 * fourFaces (-0.06) (-0.001) 0 0) 0.09455459499550001)
   solved <- mapM solves
     [ ("linear", 1.0e-12, [2, -8], [4])
     , ("real pair", 1.0e-12, [1, 0, -1], [1, -1])

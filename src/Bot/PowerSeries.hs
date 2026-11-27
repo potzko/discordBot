@@ -1,16 +1,19 @@
 -- Polynomial roots from the hyper-Catalan series of Wildberger and Rubine,
 -- "A Hyper-Catalan Series Solution to Polynomial Equations, and the Geode".
--- `hyperCatalanSum` evaluates the series truncated by number of faces, and
--- `seriesRoots` repeats it from successive guesses, deflating root by root.
-module Bot.PowerSeries (hyperCatalanSum, seriesRoots) where
+-- `fourFaces` evaluates the series truncated at four faces, and `seriesRoots`
+-- repeats it from successive guesses, deflating the roots as it finds them.
+{-# LANGUAGE BangPatterns, MonoLocalBinds #-}
+-- Polynomial passes are the whole cost, so their accumulators must stay unboxed.
+{-# OPTIONS_GHC -O2 -fmax-worker-args=32 #-}
+module Bot.PowerSeries (fourFaces, seriesRoots) where
 
-import Data.Complex (Complex((:+)), cis, magnitude)
+import Data.Array.Base (unsafeAt)
+import Data.Array.ST (STUArray, newArray_, runSTUArray, writeArray)
+import Data.Array.Unboxed (UArray, listArray)
+import Data.Complex (Complex((:+)), cis, conjugate, imagPart, magnitude)
+import Control.Monad.ST (ST)
 import Data.List (find, foldl')
 import Data.Maybe (fromMaybe)
-
--- Faces kept in each series step. Each step then converges at order faces + 1.
-faces :: Int
-faces = 4
 
 maxSteps :: Int
 maxSteps = 200
@@ -18,93 +21,166 @@ maxSteps = 200
 -- S solves S = 1 + t2 S^2 + t3 S^3 + ... With S = 1 + x and phi(x) the right
 -- side without its 1, weighting every t by f gives x = f phi(x), and Lagrange
 -- inversion makes the sum of all hyper-Catalan terms with m faces equal to the
--- coefficient of x^(m-1) in phi^m, divided by m. Only the first n coefficients
--- of phi are ever read, a_j = sum of t_k binomial(k, j), so one pass over the
--- argument [t2, t3, ...] leaves arithmetic whose cost ignores the degree.
-hyperCatalanSum :: Int -> [Complex Double] -> Complex Double
-hyperCatalanSum n ts = 1 + sum (zipWith layer [1 .. n] (iterate (mul phi) phi))
+-- coefficient of x^(m-1) in phi^m, divided by m. Four faces read only the
+-- coefficients a0 to a3 of phi, a_j = sum of t_k binomial(k, j).
+--
+-- t6 onwards is left out. A step has t_k of order h^(k-1) in its size h, so
+-- those terms are no larger than the faces already dropped, and the order of
+-- convergence stays five.
+fourFaces
+  :: Complex Double -> Complex Double -> Complex Double -> Complex Double
+  -> Complex Double
+fourFaces t2 t3 t4 t5 =
+  1 + a0 * (1 + a1 + a0 * (a2 + a0 * a3 + 3 * a1 * a2) + a1 * a1 * (1 + a1))
   where
-    phi = foldl' add (replicate n 0) (zip [2 :: Int ..] ts)
-    add acc (k, t) =
-      let next = zipWith (\a b -> a + (b :+ 0) * t) acc (binomials k)
-      in sum next `seq` next
-    binomials k = scanl (\b j -> b * fromIntegral (k - j) / fromIntegral (j + 1))
-                    1 [0 ..]
-    layer m power = power !! (m - 1) / fromIntegral m
-    mul a b = [sum (zipWith (*) a (reverse (take k b))) | k <- [1 .. n]]
+    a0 = t2 + t3 + t4 + t5
+    a1 = 2 * t2 + 3 * t3 + 4 * t4 + 5 * t5
+    a2 = t2 + 3 * t3 + 6 * t4 + 10 * t5
+    a3 = t3 + 4 * t4 + 10 * t5
 
--- Coefficients lowest power first from here on.
-evaluate :: [Complex Double] -> Complex Double -> Complex Double
-evaluate cs z = foldr (\c acc -> c + z * acc) 0 cs
+-- A polynomial's degree and, highest power first, three doubles for each
+-- coefficient: its real part, imaginary part and magnitude.
+data Poly = Poly !Int !(UArray Int Double)
 
--- The coefficients of p(z + h) as a polynomial in h.
-shift :: Complex Double -> [Complex Double] -> [Complex Double]
-shift _ [] = []
-shift z cs = case scanr1 (\c acc -> c + z * acc) cs of
-  value : quotient -> value : shift z quotient
-  [] -> []
+fromCoefficients :: [Complex Double] -> Poly
+fromCoefficients cs = Poly degree (listArray (0, 3 * degree + 2) flat)
+  where
+    degree = length cs - 1
+    flat = concatMap (\c@(re :+ im) -> [re, im, magnitude c]) cs
 
--- Whether |p(z)| is at most this fraction of the sum of its term sizes.
-within :: Double -> [Complex Double] -> Complex Double -> Bool
-within fraction cs z = magnitude (evaluate cs z) <= fraction * size
-  where size = foldr (\c acc -> magnitude c + magnitude z * acc) 0 cs
+coefficient :: Poly -> Int -> Complex Double
+coefficient (Poly _ a) i = unsafeAt a (3 * i) :+ unsafeAt a (3 * i + 1)
 
--- With p(z + h) = c0 - c1 h + c2 h^2 + ... the paper gives the zero
--- h = (c0 / c1) S, where t_k = c_k (c0 / c1)^(k-1) / c1. The series only
+size :: Poly -> Int -> Double
+size (Poly _ a) i = unsafeAt a (3 * i + 2)
+
+-- An accumulator for the passes. `Data.Complex` is polymorphic, so its parts
+-- stay boxed in a loop and every coefficient would allocate.
+data C = C !Double !Double
+
+-- acc z + next
+horner :: C -> C -> C -> C
+horner (C x y) (C a b) (C c d) = C (a * x - b * y + c) (a * y + b * x + d)
+
+parts :: Complex Double -> C
+parts (re :+ im) = C re im
+
+whole :: C -> Complex Double
+whole (C re im) = re :+ im
+
+at :: Poly -> Int -> C
+at p = parts . coefficient p
+
+evaluate :: Poly -> Complex Double -> Complex Double
+evaluate p@(Poly degree _) z = go 0 (C 0 0)
+  where
+    x = parts z
+    go !i !acc
+      | i > degree = whole acc
+      | otherwise = go (i + 1) (horner x acc (at p i))
+
+-- The first six coefficients c0 to c5 of p(z + h) as a polynomial in h, and the
+-- sum of the term sizes of p(z).
+data Jet = Jet
+  !(Complex Double) !(Complex Double) !(Complex Double)
+  !(Complex Double) !(Complex Double) !(Complex Double) !Double
+
+-- One pass of repeated synthetic division, all six quotients at once.
+jet :: Poly -> Complex Double -> Jet
+jet p@(Poly degree _) z = go 0 zero zero zero zero zero zero 0
+  where
+    zero = C 0 0
+    x = parts z
+    r = magnitude z
+    go !i !c0 !c1 !c2 !c3 !c4 !c5 !total
+      | i > degree =
+          Jet (whole c0) (whole c1) (whole c2) (whole c3) (whole c4) (whole c5)
+            total
+      | otherwise =
+          go (i + 1) (horner x c0 (at p i)) (horner x c1 c0) (horner x c2 c1)
+            (horner x c3 c2) (horner x c4 c3) (horner x c5 c4)
+            (total * r + size p i)
+
+-- With p(z + h) = c0 - b h + c2 h^2 + ... the paper gives the zero
+-- h = (c0 / b) S, where t_k = c_k (c0 / b)^(k-1) / b. The series only
 -- converges for small t, so a step aims at p(z + h) = (1 - l) p(z) instead,
 -- which replaces c0 by l c0, and halves l until |p| really drops, giving up
 -- after 60 tries.
-step :: [Complex Double] -> Complex Double -> Maybe (Complex Double)
-step cs z
+step :: Poly -> Complex Double -> Maybe (Complex Double)
+step p z
   -- Nothing is left to gain below rounding error.
-  | within 4.0e-16 cs z = Nothing
-  | otherwise = case shift z cs of
-    c0 : negC1 : higher
-      | c0 == 0 -> Nothing
-      -- The series needs c1 /= 0, so step off a stationary point.
-      | negC1 == 0 -> Just (z + (1.0e-3 * (1 + magnitude z) :+ 0) * cis 1)
-      | otherwise ->
-          let c1 = negate negC1
-              aim l =
-                let u = l * c0 / c1
-                    ts = zipWith (\c power -> c / c1 * power) higher (iterate (* u) u)
-                in z + u * hyperCatalanSum faces ts
-              improves next = magnitude (evaluate cs next) < magnitude c0
-          in find improves (map aim (take 60 (iterate (/ 2) 1)))
-    _ -> Nothing
+  | height <= 4.0e-16 * total = Nothing
+  -- The series needs b /= 0, so step off a stationary point.
+  | c1 == 0 = Just (z + (1.0e-3 * (1 + magnitude z) :+ 0) * cis 1)
+  | otherwise = find improves (map aim (take 60 (iterate (/ 2) 1)))
+  where
+    Jet c0 c1 c2 c3 c4 c5 total = jet p z
+    height = magnitude c0
+    b = negate c1
+    aim l =
+      let u = l * c0 / b
+          v = u / b
+          w = v * u
+          x = w * u
+      in z + u * fourFaces (c2 * v) (c3 * w) (c4 * x) (c5 * x * u)
+    improves next = magnitude (evaluate p next) < height
 
-root :: [Complex Double] -> Complex Double -> Complex Double
-root cs = go maxSteps
+root :: Poly -> Complex Double -> Complex Double
+root p = go maxSteps
   where
     go 0 z = z
-    go left z = maybe z (go (left - 1 :: Int)) (step cs z)
+    go left z = maybe z (go (left - 1 :: Int)) (step p z)
 
--- Guesses on the scale of the largest roots (Fujiwara's bound), off the real
--- axis. Starting far below that scale, or stepping into a flat region, can leave
--- a drop in |p| too small for a double to show, so a stalled search starts over
--- from another angle.
-search :: [Complex Double] -> Complex Double
-search cs = fromMaybe (root cs 0) (find (within 1.0e-8 cs) attempts)
+-- Whether |p(z)| is small beside the sum of its term sizes.
+settled :: Poly -> Complex Double -> Bool
+settled p z = magnitude c0 <= 1.0e-8 * total
+  where Jet c0 _ _ _ _ _ total = jet p z
+
+-- Guesses off the real axis, first at the geometric mean of the root sizes and
+-- then at the scale of the largest (Fujiwara's bound). The inner circle keeps
+-- powers of the guess finite at high degree and takes small roots first, which
+-- is the stable order to deflate in. A drop in |p| can be too small for a double
+-- to show, so a stalled search starts over from another angle.
+search :: Poly -> Complex Double
+search p@(Poly degree _) = fromMaybe (root p 0) (find (settled p) attempts)
   where
-    attempts = [root cs ((bound :+ 0) * cis angle) | angle <- [1 .. 8]]
-    bound = case reverse cs of
-      leading : rest -> maximum (0 : zipWith (radius leading) [1 ..] rest)
-      [] -> 0
-    radius leading k c = magnitude (c / leading) ** (1 / fromIntegral (k :: Int))
+    attempts =
+      [ root p ((radius :+ 0) * cis angle)
+      | radius <- [mean, bound], angle <- [1 .. 8] ]
+    mean = estimate degree
+    bound = maximum (map estimate [1 .. degree])
+    estimate k = (size p k / size p 0) ** (1 / fromIntegral k)
 
 -- Divides out the factor (x - r).
-deflate :: Complex Double -> [Complex Double] -> [Complex Double]
-deflate r cs = drop 1 (scanr1 (\c acc -> c + r * acc) cs)
+deflate :: Complex Double -> Poly -> Poly
+deflate r p@(Poly degree _) = Poly (degree - 1) (runSTUArray quotient)
+  where
+    x = parts r
+    quotient :: ST s (STUArray s Int Double)
+    quotient = do
+      out <- newArray_ (0, 3 * degree - 1)
+      let go !i !acc
+            | i >= degree = return out
+            | otherwise = do
+                let next@(C re im) = horner x acc (at p i)
+                writeArray out (3 * i) re
+                writeArray out (3 * i + 1) im
+                writeArray out (3 * i + 2) (magnitude (re :+ im))
+                go (i + 1) next
+      go 0 (C 0 0)
 
--- Takes coefficients highest power first, with a nonzero leading one. Each root
--- is found on the deflated polynomial, then refined on the original to shed the
--- error that deflation accumulates.
+-- Takes real coefficients highest power first, with a nonzero leading one. Each
+-- root is found on the deflated polynomial, then refined on the original to shed
+-- the error that deflation accumulates. A root clearly off the real axis brings
+-- its conjugate along without a second search.
 seriesRoots :: [Double] -> [Complex Double]
 seriesRoots coeffs = peel original
   where
-    original = foldl' (\acc c -> (c :+ 0) : acc) [] coeffs
-    peel cs
-      | length cs < 2 = []
+    original = fromCoefficients (map (:+ 0) coeffs)
+    peel p@(Poly degree _)
+      | degree < 1 = []
       | otherwise =
-          let r = root original (search cs)
-          in r : peel (deflate r cs)
+          let r = root original (search p)
+              paired = degree > 1 && abs (imagPart r) > 1.0e-6 * magnitude r
+              found = if paired then [r, conjugate r] else [r]
+          in found ++ peel (foldl' (flip deflate) p found)
