@@ -79,17 +79,12 @@ number = do
 digits :: ReadP String
 digits = munch1 isDigit
 
--- Both lists the reply needs: coefficients highest power first, then the roots.
+-- Takes the coefficients highest power first, then the roots.
 report :: [Double] -> [Complex Double] -> T.Text
 report coeffs roots = T.intercalate "\n" $
-  ["Polynomial: " <> showPolynomial coeffs, "", "Roots:"]
-    ++ map (("r = " <>) . showRoot) roots
-    ++ ["", "Factorized form:", lead <> T.concat (map showFactor roots)]
-  where
-    lead = case take 1 coeffs of
-      [1] -> ""
-      [-1] -> "-"
-      cs -> T.concat (map showCoefficient cs)
+  ["roots to " <> showPolynomial coeffs, "", "```"]
+    ++ map showRoot roots
+    ++ ["```"]
 
 showPolynomial :: [Double] -> T.Text
 showPolynomial coeffs = T.concat (zipWith signed [0 :: Int ..] terms)
@@ -115,7 +110,7 @@ showRoot :: Complex Double -> T.Text
 showRoot (re :+ im)
   | abs im < 1e-8 = showPart re
   | otherwise = showPart re <> (if im < 0 then " - " else " + ")
-      <> showPart (abs im) <> "j"
+      <> showPart (abs im) <> "i"
 
 showPart :: Double -> T.Text
 showPart v
@@ -125,10 +120,3 @@ showPart v
   where
     whole = round v
     fixed = showFFloat (Just 4) v ""
-
-showFactor :: Complex Double -> T.Text
-showFactor z@(re :+ im)
-  | abs im >= 1e-8 = "(x - (" <> showRoot z <> "))"
-  | abs re < 1e-8 = "x"
-  | re < 0 = "(x + " <> showPart (abs re) <> ")"
-  | otherwise = "(x - " <> showPart re <> ")"

@@ -19,10 +19,7 @@ Responds to the following commands:
 - `calc <math expression>` → Evaluates and returns the result of the expression
 - `solve <polynomial>` -> Parses and solves for roots with Aberth iteration. The word `solve` is optional.
 - `series <polynomial>` -> The same, solved with the hyper-Catalan power series.
-- - Outputs:
-- - The cleaned-up polynomial
-- - Its roots (as complex numbers)
-- - A factorized form using the roots
+- - Replies with the cleaned up polynomial and its roots, one `a + bi` per line
 - `collatz N` → Shows the 3n+1 sequence, stopping time, and peak value
 - `factorize N` → Prime factorization (Pollard rho-Brent, 2 s timeout). E.g.: `factorize 360` → `360 = 2^3 * 3^2 * 5`
 - `pi N` (default 0) → 100 hex digits of π starting at position N, via the Bailey-Borwein-Plouffe spigot. Pipe through `rebase` to convert to another base.
