@@ -27,10 +27,9 @@ parses (input, expected) = check (T.unpack input) (parsed input == Just expected
 ignores :: T.Text -> IO Bool
 ignores input = check ("ignores " ++ show input) (parsePolynomial input == Nothing)
 
-reports :: (String, [Double], [Complex Double], T.Text, T.Text) -> IO Bool
-reports (name, coeffs, roots, shown, factored) =
-  let ls = T.lines (report coeffs roots)
-  in check name (take 1 ls == ["Polynomial: " <> shown] && last ls == factored)
+reports :: (String, [Double], [Complex Double], T.Text) -> IO Bool
+reports (name, coeffs, roots, expected) =
+  check name (report coeffs roots == expected)
 
 near :: Double -> Complex Double -> Complex Double -> Bool
 near tolerance a b = magnitude (a - b) <= tolerance * max 1 (magnitude b)
@@ -97,15 +96,15 @@ main = do
       [ "", "+", "solve", "5", "x - x", "xd", "xylophone", "x^", "x^-1", "2^x"
       , "x^1.5", "x +", "x -- 1", "Infinity x", "1e999x", "solve solve x", "series x" ]
   shown <- mapM reports
-    [ ("leading factor", [2, 0, -8], [2, -2], "2x^2 - 8", "2(x - 2)(x + 2)")
-    , ("negative lead", [-1, 0, 4], [2, -2], "-x^2 + 4", "-(x - 2)(x + 2)")
-    , ("zero root", [1, 0], [0], "x", "x")
-    , ("complex", [1, 0, 1], [0 :+ (-1), 0 :+ 1], "x^2 + 1",
-        "(x - (0 - 1j))(x - (0 + 1j))")
-    , ("fractions", [0.5, -1.0e-10], [2.0e-10], "0.5x - 1.0e-10", "0.5x")
+    [ ("real roots", [2, 0, -8], [2, -2],
+        "roots to 2x^2 - 8\n\n```\n2\n-2\n```")
+    , ("complex roots", [1, 0, 1], [0 :+ (-1), 0 :+ 1],
+        "roots to x^2 + 1\n\n```\n0 - 1i\n0 + 1i\n```")
+    , ("fractions", [1, 1, 1], [(-0.5) :+ (-0.866)],
+        "roots to x^2 + x + 1\n\n```\n-0.5000 - 0.8660i\n```")
+    , ("tiny coefficient", [0.5, -1.0e-10], [2.0e-10],
+        "roots to 0.5x - 1.0e-10\n\n```\n0\n```")
     ]
-  listed <- check "root lines"
-    ("r = -0.5000 - 0.8660j" `elem` T.lines (report [1, 1, 1] [(-0.5) :+ (-0.866)]))
   command <- check "series command needs its prefix"
     (fmap coefficients (parseSeries "Series x^2 - 1") == Just [1, 0, -1]
       && parseSeries "x^2 - 1" == Nothing && parseSeries "series" == Nothing)
@@ -142,4 +141,4 @@ main = do
     ]
   large <- mapM affordable [100, 300, 1000]
   repeated <- mapM rebuilds [[1, -11, 45, -81, 54], [1, 9, 27, 27]]
-  unless (and (command : catalan : wallis : listed : large ++ repeated ++ solved ++ shown ++ results)) exitFailure
+  unless (and (command : catalan : wallis : large ++ repeated ++ solved ++ shown ++ results)) exitFailure
