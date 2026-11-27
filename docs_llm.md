@@ -16,11 +16,11 @@ src/
     ├── PingPong.hs                  -- pingAction / pongAction
     ├── Dice.hs                      -- "roll …"
     ├── MathExpr.hs                  -- "calc …"
-    ├── PolinomeAction.hs            -- "solve ..." and "series ..."
+    ├── PolinomeAction.hs            -- "solve ..." and "arbeth ..."
     ├── Polynomial.hs                -- pure polynomial parser and reply text
     ├── PowerSeries.hs               -- pure hyper-Catalan series root solver
     ├── FibAction.hs                 -- "fib N"
-    ├── RebaseAction.hs              -- "rebase N from to"
+    ├── RebaseAction.hs              -- "rebase N from to", bases may be a/b
     ├── Collatz.hs                   -- "collatz N"
     ├── Choose.hs                    -- "choose A | B | C", coinflip
     ├── Factorize.hs                 -- "factorize N" (action wrapper)

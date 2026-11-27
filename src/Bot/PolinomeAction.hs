@@ -1,10 +1,10 @@
--- The `solve` and `series` commands. `polinoeAction` answers `solve` or a bare
--- polynomial with Aberth iteration, `seriesAction` answers `series` with the
--- power series solver. Parsing and the reply text live in Bot.Polynomial.
+-- The polynomial commands. `polinoeAction` answers a bare polynomial, `solve`
+-- or `series` with the power series solver, `aberthAction` answers `arbeth` with
+-- Aberth iteration. Parsing and the reply text live in Bot.Polynomial.
 {-# LANGUAGE OverloadedStrings #-}
 {-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 {-# OPTIONS_GHC -Wno-type-defaults #-}
-module Bot.PolinomeAction (polinoeAction, seriesAction) where
+module Bot.PolinomeAction (polinoeAction, aberthAction) where
 
 import Discord.Types
 import Control.Monad (unless)
@@ -14,7 +14,7 @@ import qualified Data.Text as T
 import Bot.Types
 import Bot.Util (sendMessageSafe)
 import Bot.Polynomial
-  (Polynomial, parsePolynomial, parseSeries, coefficients, report)
+  (Polynomial, parsePolynomial, parseAberth, coefficients, report)
 import Bot.PowerSeries (seriesRoots)
 
 -- Polynomial evaluation
@@ -71,7 +71,7 @@ solverAction name parse solve = BotAction
   }
 
 polinoeAction :: BotAction GlobalState
-polinoeAction = solverAction "PolinomeAction" parsePolynomial aberthSolve
+polinoeAction = solverAction "PolinomeAction" parsePolynomial seriesRoots
 
-seriesAction :: BotAction GlobalState
-seriesAction = solverAction "SeriesAction" parseSeries seriesRoots
+aberthAction :: BotAction GlobalState
+aberthAction = solverAction "AberthAction" parseAberth aberthSolve

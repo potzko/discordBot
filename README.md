@@ -16,9 +16,12 @@ Responds to the following commands:
 - `rebase Num BaseA BaseB` → Converts `Num` from `BaseA` to `BaseB`, e.g.:
 - - rebase 12 10 2 -> 1100
 - - rebase 1100 2 10 -> 12
+- - rebase 2 10 -2 -> 110
+- - rebase 3 10 3/2 -> 20
+- - A base is a whole number or a fraction `a/b`, either part may be negative. In lowest terms `|a|` is above `|b|` and at most 64, or the base is 1.
 - `calc <math expression>` → Evaluates and returns the result of the expression
-- `solve <polynomial>` -> Parses and solves for roots with Aberth iteration. The word `solve` is optional.
-- `series <polynomial>` -> The same, solved with the hyper-Catalan power series.
+- `solve <polynomial>` -> Parses and solves for roots with the hyper-Catalan power series. The word `solve` is optional, and `series` works too.
+- `arbeth <polynomial>` -> The same, solved with Aberth iteration.
 - - Replies with the cleaned up polynomial and its roots, one `a + bi` per line
 - `collatz N` → Shows the 3n+1 sequence, stopping time, and peak value
 - `factorize N` → Prime factorization (Pollard rho-Brent, 2 s timeout). E.g.: `factorize 360` → `360 = 2^3 * 3^2 * 5`

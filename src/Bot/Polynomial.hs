@@ -1,14 +1,15 @@
 -- Polynomials in x as typed in a chat message.
--- `parsePolynomial` reads the text into a sparse map from power to coefficient,
+-- `parsePolynomial` and `parseAberth` read the text into a sparse map from power to coefficient,
 -- cheap enough to run on every message, and `coefficients` expands it into the
 -- dense list, highest power first, that the solvers consume. `report` renders
 -- the reply from those coefficients and their roots.
 {-# LANGUAGE OverloadedStrings #-}
 module Bot.Polynomial
-  (Polynomial, parsePolynomial, parseSeries, coefficients, report) where
+  (Polynomial, parsePolynomial, parseAberth, coefficients, report) where
 
 import Data.Char (isDigit, isSpace)
 import Data.Complex (Complex((:+)))
+import Data.Foldable (asum)
 import Data.Functor (($>))
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as Map
@@ -22,19 +23,23 @@ type Polynomial = Map.Map Integer Double
 parsePolynomial :: T.Text -> Maybe Polynomial
 parsePolynomial message =
   let squashed = T.filter (not . isSpace) (T.toLower message)
-      body = fromMaybe squashed (T.stripPrefix "solve" squashed)
-  in case readP_to_S polynomial (T.unpack body) of
-       [(terms, "")] -> solvable (Map.filter (/= 0) (Map.fromListWith (+) terms))
-       _ -> Nothing
+      prefixed = asum (map (`T.stripPrefix` squashed) ["solve", "series"])
+  in parseBody (fromMaybe squashed prefixed)
+
+-- The `arbeth` command, whose prefix is required.
+parseAberth :: T.Text -> Maybe Polynomial
+parseAberth message =
+  parseBody . T.filter (not . isSpace)
+    =<< T.stripPrefix "arbeth" (T.toLower (T.stripStart message))
+
+parseBody :: T.Text -> Maybe Polynomial
+parseBody body = case readP_to_S polynomial (T.unpack body) of
+  [(terms, "")] -> solvable (Map.filter (/= 0) (Map.fromListWith (+) terms))
+  _ -> Nothing
   where
     solvable p
       | any isInfinite p || all ((== 0) . fst) (Map.toList p) = Nothing
       | otherwise = Just p
-
--- The `series` command, whose prefix is required.
-parseSeries :: T.Text -> Maybe Polynomial
-parseSeries message =
-  parsePolynomial =<< T.stripPrefix "series" (T.toLower (T.stripStart message))
 
 -- A huge power makes a huge list, so only call this under the action limits.
 coefficients :: Polynomial -> [Double]
